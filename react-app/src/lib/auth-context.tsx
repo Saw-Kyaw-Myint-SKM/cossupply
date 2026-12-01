@@ -39,6 +39,8 @@ interface AuthContextType extends AuthState {
   adminLogin: (email: string, password: string) => Promise<ApiResponse<{ admin: Admin; token: string }>>;
   adminLogout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Replace the cached customer after a successful profile update. */
+  updateUser: (user: User) => void;
 }
 
 interface RegisterData {
@@ -159,6 +161,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const updateUser = (user: User) => {
+    setState((prev) => ({ ...prev, user }));
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  };
+
   const login = async (email: string, password: string) => {
     const response = await apiRequest<{ user: User; token: string }>('/auth/login', {
       method: 'POST',
@@ -259,6 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         adminLogin,
         adminLogout,
         refreshUser,
+        updateUser,
       }}
     >
       {children}

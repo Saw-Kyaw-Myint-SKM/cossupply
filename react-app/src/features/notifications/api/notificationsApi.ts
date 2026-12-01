@@ -8,6 +8,7 @@
  *   GET   /notifications/unread-count
  *   POST  /notifications/read-all
  *   PATCH /notifications/{id}/read
+ *   DELETE /notifications/{id}
  */
 import { apiRequest, type ApiResponse } from '../../../api/client';
 import { toQueryString, type PaginationMeta } from '../../../api/query';
@@ -70,6 +71,25 @@ export async function markAllNotificationsRead(): Promise<
 > {
   return apiRequest<{ marked: number; unread_count: number }>('/notifications/read-all', {
     method: 'POST',
+  });
+}
+
+export async function deleteNotification(
+  id: number,
+): Promise<ApiResponse<{ deleted_id: number; unread_count: number }>> {
+  return apiRequest<{ deleted_id: number; unread_count: number }>(`/notifications/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+/** Gmail-style bulk delete: one request for every selected row. */
+export async function deleteNotifications(
+  ids: number[],
+): Promise<ApiResponse<{ deleted: number; unread_count: number }>> {
+  const query = ids.map((id) => `ids[]=${encodeURIComponent(id)}`).join('&');
+
+  return apiRequest<{ deleted: number; unread_count: number }>(`/notifications?${query}`, {
+    method: 'DELETE',
   });
 }
 

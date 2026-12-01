@@ -221,6 +221,25 @@ describe('COD acknowledgement and note payloads', () => {
     expect(filled.payload).toEqual({ customer_note: 'Please ship 10 instead of 5' });
   });
 
+  it('allows a change request made only of added items', () => {
+    const built = buildChangeRequestPayload('   ', englishT, [
+      { product_id: 5, quantity: 2 },
+    ]);
+    expect(built.ok).toBe(true);
+    expect(built.payload).toEqual({ items: [{ product_id: 5, quantity: 2 }] });
+  });
+
+  it('sends the trimmed note together with added items', () => {
+    const built = buildChangeRequestPayload('  Add two more  ', englishT, [
+      { product_id: 7, quantity: 1 },
+    ]);
+    expect(built.ok).toBe(true);
+    expect(built.payload).toEqual({
+      customer_note: 'Add two more',
+      items: [{ product_id: 7, quantity: 1 }],
+    });
+  });
+
   it('enforces the 2,000 character limit on both note actions', () => {
     const atLimit = 'a'.repeat(CUSTOMER_NOTE_MAX_LENGTH);
     expect(buildChangeRequestPayload(atLimit, englishT).ok).toBe(true);

@@ -20,6 +20,7 @@ import {
   FiArrowLeft,
   FiCheckCircle,
   FiDownload,
+  FiPlus,
 } from 'react-icons/fi';
 import {
   Alert,
@@ -37,8 +38,13 @@ import {
 import { useI18n, type Translator } from '../../../lib/i18n-context';
 import { saveDownloadedFile } from '../../../lib/downloadFile';
 import type { ApiResponse } from '../../../api/client';
+import type { PublicProduct } from '../../../api/catalog';
 import QuotationStatusBadge from '../components/QuotationStatusBadge';
 import QuotationRequestItemsCard from '../components/QuotationRequestItemsCard';
+import {
+  ChangeItemPickerDialog,
+  type ChangeItemDraft,
+} from '../components/ChangeItemPickerDialog';
 import {
   acceptQuotation,
   downloadQuotationPdf,
@@ -221,7 +227,7 @@ function QuotationVersionPills({
 }
 
 export default function QuotationDetailPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, displayName } = useI18n();
   const { id: idParam, versionId: versionIdParam } = useParams<{
     id: string;
     versionId?: string;
@@ -241,6 +247,9 @@ export default function QuotationDetailPage() {
   const [acceptAck, setAcceptAck] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
   const [changeNote, setChangeNote] = useState('');
+  const [changeItems, setChangeItems] = useState<ChangeItemDraft[]>([]);
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
+  const [changeItemError, setChangeItemError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionFieldErrors, setActionFieldErrors] = useState<Record<string, string[]>>({});
@@ -258,6 +267,7 @@ export default function QuotationDetailPage() {
   const viewRequestedIdRef = useRef<number | null>(null);
   const panelRef = useRef<HTMLFormElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const changeItemTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -286,6 +296,9 @@ export default function QuotationDetailPage() {
         setAcceptAck(false);
         setRejectNote('');
         setChangeNote('');
+        setChangeItems([]);
+        setItemPickerOpen(false);
+        setChangeItemError(null);
       } else if (loadedIdRef.current !== id) {
         // Retry after a failed first load: use GET (per the contract) but keep
         // the skeleton visible until the request settles.
@@ -360,12 +373,19 @@ export default function QuotationDetailPage() {
     setActionFieldErrors({});
     setConflict(null);
     setNotice(null);
+
+    if (kind === 'change') {
+      setChangeItems([]);
+      setItemPickerOpen(false);
+      setChangeItemError(null);
+    }
   };
 
   const closePanel = () => {
     setPanel(null);
     setActionError(null);
     setActionFieldErrors({});
+    setItemPickerOpen(false);
     triggerRef.current?.focus();
   };
 
@@ -392,6 +412,52 @@ export default function QuotationDetailPage() {
 
     setActionFieldErrors(response.errors ?? {});
     setActionError(response.message ?? fallback);
+  };
+
+  // ---------- Change request: add catalogue items ----------
+
+  const requestQuantityFor = (productId: number): number =>
+    detail?.items.find((item) => item.product_id === productId)?.quantity ?? 0;
+
+  const openChangeItemPicker = () => {
+    setChangeItemError(null);
+    setItemPickerOpen(true);
+  };
+
+  const closeChangeItemPicker = () => {
+    setItemPickerOpen(false);
+    window.requestAnimationFrame(() => changeItemTriggerRef.current?.focus());
+  };
+
+  const addChangeItem = (product: PublicProduct, quantity: number) => {
+    const existingQuantity = requestQuantityFor(product.id);
+
+    setChangeItemError(null);
+    setChangeItems((current) => {
+      const alreadyStaged = current.find((item) => item.productId === product.id);
+
+      if (alreadyStaged) {
+        return current.map((item) =>
+          item.productId === product.id
+            ? { ...item, quantity: item.quantity + quantity }
+            : item,
+        );
+      }
+
+      return [
+        ...current,
+        {
+          productId: product.id,
+          name: displayName(product),
+          quantity,
+          existingQuantity,
+        },
+      ];
+    });
+  };
+
+  const removeChangeItem = (productId: number) => {
+    setChangeItems((current) => current.filter((item) => item.productId !== productId));
   };
 
   const submitAccept = async (event: FormEvent<HTMLFormElement>) => {
@@ -463,23 +529,41 @@ export default function QuotationDetailPage() {
 
     setActionError(null);
     setActionFieldErrors({});
-    const built = buildChangeRequestPayload(changeNote, t);
+    setChangeItemError(null);
+    const built = buildChangeRequestPayload(
+      changeNote,
+      t,
+      changeItems.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
+    );
     if (!built.ok) {
       setActionFieldErrors(built.fieldErrors);
       return;
     }
 
     setActionBusy(true);
-    const response = await requestQuotationChange(actionVersion.id, changeNote);
+    const response = await requestQuotationChange(
+      actionVersion.id,
+      changeNote,
+      changeItems.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
+    );
     setActionBusy(false);
 
     if (!response.success || !response.data) {
+      const itemErrorKey = Object.keys(response.errors ?? {}).find((key) =>
+        key.startsWith('items'),
+      );
+      if (itemErrorKey) {
+        setChangeItemError(response.errors?.[itemErrorKey]?.[0] ?? null);
+      }
       handleActionFailure(response, t('changeRequestFailed'));
       return;
     }
 
     setPanel(null);
     setChangeNote('');
+    setChangeItems([]);
+    setItemPickerOpen(false);
+    setChangeItemError(null);
     setAcceptedJustNow(false);
     setAcceptedOrder(null);
     setConflict(null);
@@ -728,51 +812,7 @@ export default function QuotationDetailPage() {
         <QuotationStatusBadge status={headerStatus} size="md" className="flex-none" />
       </div>
 
-      {!isVersionPage ? (
-        latestVersion ? (
-          <section
-            className={`${cardClass} border-primary/20 bg-accent-soft p-4 sm:p-5`}
-            aria-labelledby="final-quotation-title"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 id="final-quotation-title" className="text-sm font-semibold text-ink">
-                  {t('version', { version: latestVersion.version })} ·{' '}
-                  {formatValidity(
-                    latestVersion.valid_until,
-                    Boolean(latestVersion.is_expired),
-                    locale,
-                    t,
-                  )}
-                </h2>
-              </div>
-              <div className="sm:text-right">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-                  {t('total')}
-                </p>
-                <p className="text-xl font-bold tabular-nums text-primary">
-                  {formatQuotationAmount(latestVersion.total_amount, t)}{' '}
-                  <span className="text-xs font-semibold">{t('mmk')}</span>
-                </p>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-primary/15 pt-3">
-              <QuotationVersionPills requestId={id} versions={versions} request={request} />
-              <Link
-                to={`/quotations/${id}/versions/${latestVersion.id}`}
-                className={primaryButtonClass}
-              >
-                {t('viewQuotation')}
-              </Link>
-            </div>
-          </section>
-        ) : (
-          <section className={`${cardClass} p-4 sm:p-5`}>
-            <h2 className="text-sm font-semibold text-ink">{t('noQuotationSent')}</h2>
-            <p className="mt-1 text-sm text-gray-600">{t('noQuotationSentHint')}</p>
-          </section>
-        )
-      ) : (
+      {isVersionPage ? (
         <section className={`${cardClass} p-4 sm:p-5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="min-w-0 text-sm font-semibold text-ink">
@@ -807,27 +847,57 @@ export default function QuotationDetailPage() {
             />
           </div>
         </section>
-      )}
+      ) : null}
 
-      {orderSummary && !isVersionPage ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-rule bg-plate px-4 py-2.5 text-sm">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-            {t('order')}
-          </span>
-          <span className="font-mono text-xs font-semibold text-ink">
-            {orderSummary.order_number}
-          </span>
-          <span className="hidden text-gray-300 sm:inline" aria-hidden="true">
-            ·
-          </span>
-          <span className="tabular-nums text-gray-700">
-            {formatQuotationAmount(orderSummary.total_amount, t)} {t('mmk')}
-          </span>
-          <span className="ml-auto flex flex-wrap items-center gap-2">
-            <StatusBadge status={orderSummary.payment_status} />
-            <StatusBadge status={orderSummary.delivery_status} />
-          </span>
-        </div>
+      {!isVersionPage ? (
+        <QuotationRequestItemsCard
+          items={request.items}
+          footer={
+            latestVersion ? (
+              <section
+                className="border-t border-rule bg-accent-soft p-4 sm:p-5"
+                aria-labelledby="final-quotation-title"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 id="final-quotation-title" className="text-sm font-semibold text-ink">
+                      {t('version', { version: latestVersion.version })} ·{' '}
+                      {formatValidity(
+                        latestVersion.valid_until,
+                        Boolean(latestVersion.is_expired),
+                        locale,
+                        t,
+                      )}
+                    </h3>
+                  </div>
+                  <div className="sm:text-right">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                      {t('total')}
+                    </p>
+                    <p className="text-xl font-bold tabular-nums text-primary">
+                      {formatQuotationAmount(latestVersion.total_amount, t)}{' '}
+                      <span className="text-xs font-semibold">{t('mmk')}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-primary/15 pt-3">
+                  <QuotationVersionPills requestId={id} versions={versions} request={request} />
+                  <Link
+                    to={`/quotations/${id}/versions/${latestVersion.id}`}
+                    className={`${primaryButtonClass} w-full sm:w-auto`}
+                  >
+                    {t('viewQuotation')}
+                  </Link>
+                </div>
+              </section>
+            ) : (
+              <div className="border-t border-rule bg-accent-soft p-4 sm:p-5">
+                <h3 className="text-sm font-semibold text-ink">{t('noQuotationSent')}</h3>
+                <p className="mt-1 text-sm text-gray-600">{t('noQuotationSentHint')}</p>
+              </div>
+            )
+          }
+        />
       ) : null}
 
       {!isVersionPage ? (
@@ -884,7 +954,26 @@ export default function QuotationDetailPage() {
         </section>
       ) : null}
 
-      {!isVersionPage ? <QuotationRequestItemsCard items={request.items} /> : null}
+      {orderSummary && !isVersionPage ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-rule bg-plate px-4 py-2.5 text-sm">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+            {t('order')}
+          </span>
+          <span className="font-mono text-xs font-semibold text-ink">
+            {orderSummary.order_number}
+          </span>
+          <span className="hidden text-gray-300 sm:inline" aria-hidden="true">
+            ·
+          </span>
+          <span className="tabular-nums text-gray-700">
+            {formatQuotationAmount(orderSummary.total_amount, t)} {t('mmk')}
+          </span>
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <StatusBadge status={orderSummary.payment_status} />
+            <StatusBadge status={orderSummary.delivery_status} />
+          </span>
+        </div>
+      ) : null}
 
       {isVersionPage && selectedVersion ? (
         <div className="space-y-4">
@@ -1366,22 +1455,89 @@ export default function QuotationDetailPage() {
                           {t('requestChangeHint')}
                         </p>
 
+                        <div className="mt-3 rounded-lg border border-rule bg-gray-50 px-3 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                              <h5 className="text-sm font-semibold text-ink">{t('addedItems')}</h5>
+                              {changeItems.length > 0 ? (
+                                <span className="text-xs text-gray-500">
+                                  {t('changeItemsSummary', { count: changeItems.length })}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-gray-500">{t('addItemHint')}</span>
+                              )}
+                            </div>
+                            <button
+                              ref={changeItemTriggerRef}
+                              type="button"
+                              onClick={openChangeItemPicker}
+                              disabled={actionBusy}
+                              className={secondaryButtonClass}
+                            >
+                              <FiPlus aria-hidden="true" className="mr-1.5 h-4 w-4" />
+                              {t('addItem')}
+                            </button>
+                          </div>
+
+                          {changeItems.length > 0 ? (
+                            <ul className="mt-2 divide-y divide-rule rounded-md border border-rule bg-plate">
+                              {changeItems.map((item) => (
+                                <li
+                                  key={item.productId}
+                                  className="flex items-center gap-2 px-2.5 py-1.5 text-sm"
+                                >
+                                  <span className="min-w-0 flex-1 truncate text-ink">
+                                    {item.name}
+                                  </span>
+                                  <span className="flex-none tabular-nums text-gray-600">
+                                    ×{item.quantity}
+                                  </span>
+                                  {item.existingQuantity > 0 ? (
+                                    <span className="flex-none text-xs text-accent">
+                                      → {item.existingQuantity + item.quantity}
+                                    </span>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    onClick={() => removeChangeItem(item.productId)}
+                                    disabled={actionBusy}
+                                    className="flex-none text-xs font-semibold text-red-700 hover:underline disabled:opacity-50"
+                                  >
+                                    {t('remove')}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+
+                          {changeItemError ? (
+                            <p role="alert" className="mt-2 text-xs text-red-600">
+                              {changeItemError}
+                            </p>
+                          ) : null}
+                        </div>
+
                         <div className="mt-3">
                           <Field
                             label={t('whatChanged')}
                             htmlFor="change-note"
-                            required
+                            required={changeItems.length === 0}
                             error={changeError ? [changeError] : null}
-                            hint={t('requiredCharacterCount', {
-                              count: changeNote.length.toLocaleString(locale === 'my' ? 'my-MM' : 'en-US'),
-                              max: CUSTOMER_NOTE_MAX_LENGTH.toLocaleString(locale === 'my' ? 'my-MM' : 'en-US'),
-                            })}
+                            hint={t(
+                              changeItems.length === 0
+                                ? 'requiredCharacterCount'
+                                : 'characterCount',
+                              {
+                                count: changeNote.length.toLocaleString(locale === 'my' ? 'my-MM' : 'en-US'),
+                                max: CUSTOMER_NOTE_MAX_LENGTH.toLocaleString(locale === 'my' ? 'my-MM' : 'en-US'),
+                              },
+                            )}
                             hintId="change-note-hint"
                           >
                             <textarea
                               id="change-note"
                               data-autofocus
-                              rows={4}
+                              rows={3}
                               maxLength={CUSTOMER_NOTE_MAX_LENGTH}
                               value={changeNote}
                               onChange={(event) => setChangeNote(event.target.value)}
@@ -1416,6 +1572,14 @@ export default function QuotationDetailPage() {
                 </section>
         </div>
       ) : null}
+
+      <ChangeItemPickerDialog
+        open={itemPickerOpen}
+        staged={changeItems}
+        requestQuantityFor={requestQuantityFor}
+        onAdd={addChangeItem}
+        onClose={closeChangeItemPicker}
+      />
     </div>
   );
 }

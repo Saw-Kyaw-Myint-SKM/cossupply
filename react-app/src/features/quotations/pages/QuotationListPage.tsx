@@ -141,7 +141,7 @@ export default function QuotationListPage() {
         aria-busy={isLoading}
         aria-label={t('quotationRequests')}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {rows.map((row) => (
             <QuotationSummaryCard key={row.id} row={row} />
           ))}

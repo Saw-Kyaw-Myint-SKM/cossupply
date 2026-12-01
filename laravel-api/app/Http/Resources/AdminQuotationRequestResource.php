@@ -38,6 +38,12 @@ class AdminQuotationRequestResource extends JsonResource
             'required_delivery_date' => $this->required_delivery_date?->toDateString(),
             'customer_note' => $this->customer_note,
             'status' => $this->status->value,
+            'source' => $this->source ?? 'customer',
+            'can_edit_items' => $this->isAdminAuthored()
+                && ! in_array($this->status->value, ['ACCEPTED', 'REJECTED', 'CANCELLED'], true),
+            'created_by_admin' => $this->relationLoaded('createdByAdmin') && $this->createdByAdmin !== null
+                ? ['id' => $this->createdByAdmin->id, 'name' => $this->createdByAdmin->name]
+                : null,
             'item_count' => $this->whenCounted('items'),
             'assigned_admin' => $this->whenLoaded('assignedAdmin', fn (): ?array => $this->assignedAdmin !== null ? [
                 'id' => $this->assignedAdmin->id,
@@ -70,15 +76,17 @@ class AdminQuotationRequestResource extends JsonResource
         $communications = $this->relationLoaded('communications') ? $this->communications : collect();
 
         return $this->items
-            ->groupBy('supplier_id')
-            ->map(function ($items, $supplierId) use ($communications, $request): array {
+            ->groupBy(fn ($item) => $item->supplier_id === null ? 'none' : (string) $item->supplier_id)
+            ->map(function ($items, $supplierKey) use ($communications, $request): array {
                 $first = $items->first();
                 $supplier = $first?->relationLoaded('supplier') ? $first->supplier : null;
+                $supplierId = $supplierKey === 'none' ? null : (int) $supplierKey;
 
                 return [
                     'supplier' => [
-                        'id' => (int) $supplierId,
-                        'shop_name' => $supplier?->shop_name,
+                        'id' => $supplierId,
+                        'shop_name' => $supplier?->shop_name
+                            ?? ($supplierId === null ? 'No supplier (manual items)' : null),
                         'contact_person' => $supplier?->contact_person,
                         'phone' => $supplier?->phone,
                         'viber_phone' => $supplier?->viber_phone,
@@ -90,13 +98,19 @@ class AdminQuotationRequestResource extends JsonResource
                         ->map(fn ($item): array => (new QuotationItemResource($item))->resolve($request))
                         ->values()
                         ->all(),
-                    'communications' => $communications
-                        ->where('supplier_id', (int) $supplierId)
-                        ->map(fn (SupplierCommunication $communication): array => (new SupplierCommunicationResource($communication))->resolve($request))
-                        ->values()
-                        ->all(),
+                    'communications' => $supplierId === null
+                        ? []
+                        : $communications
+                            ->where('supplier_id', $supplierId)
+                            ->map(fn (SupplierCommunication $communication): array => (new SupplierCommunicationResource($communication))->resolve($request))
+                            ->values()
+                            ->all(),
                 ];
             })
+            // Manual lines without a supplier cannot be contacted; they stay
+            // visible in the editable item list but do not form a supplier
+            // group.
+            ->filter(fn (array $group): bool => $group['supplier']['id'] !== null)
             ->values()
             ->all();
     }

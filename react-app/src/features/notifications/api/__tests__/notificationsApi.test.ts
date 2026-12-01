@@ -14,6 +14,8 @@ function stubStorage() {
 
 import {
   NOTIFICATION_POLL_MS,
+  deleteNotification,
+  deleteNotifications,
   getNotificationUnreadCount,
   listNotifications,
   markAllNotificationsRead,
@@ -126,6 +128,36 @@ describe('read actions', () => {
     const response = await getNotificationUnreadCount();
 
     expect(response.data?.unread_count).toBe(4);
+  });
+
+  it('deletes a notification with DELETE', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ success: true, data: { deleted_id: 12, unread_count: 2 } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await deleteNotification(12);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/notifications/12'),
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(response.data?.deleted_id).toBe(12);
+  });
+
+  it('deletes several notifications in one request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ success: true, data: { deleted: 2, unread_count: 1 } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await deleteNotifications([12, 15]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/notifications?ids[]=12&ids[]=15'),
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(response.data?.deleted).toBe(2);
   });
 });
 

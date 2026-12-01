@@ -32,6 +32,9 @@ class OrderDetailResource extends OrderSummaryResource
             'cash_payment' => $this->relationLoaded('cashPayment') && $this->cashPayment !== null
                 ? (new OrderCashPaymentResource($this->cashPayment))->resolve($request)
                 : null,
+            'invoice' => $this->relationLoaded('invoice') && $this->invoice !== null
+                ? (new OrderInvoiceResource($this->invoice))->resolve($request)
+                : null,
             'status_histories' => OrderStatusHistoryResource::collection(
                 $this->whenLoaded('statusHistories'),
             ),

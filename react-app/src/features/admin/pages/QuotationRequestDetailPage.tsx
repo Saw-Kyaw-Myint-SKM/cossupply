@@ -25,6 +25,8 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { useAuth } from '../../../lib/auth-context';
 import { useI18n } from '../../../lib/i18n-context';
+import AdminManualItemSupplierList from '../components/AdminManualItemSupplierList';
+import AdminRequestItemsEditor from '../components/AdminRequestItemsEditor';
 import SupplierCommunicationPanel from '../components/SupplierCommunicationPanel';
 import BulkSupplierCommunicationForm from '../components/BulkSupplierCommunicationForm';
 import { QuotationRequestGuide } from '../components/QuotationRequestGuide';
@@ -256,7 +258,7 @@ export default function QuotationRequestDetailPage() {
           request.required_delivery_date
             ? ` · Required delivery ${formatDate(request.required_delivery_date)}`
             : ''
-        }`}
+        }${request.source === 'admin' ? ` · Created by admin${request.created_by_admin ? ` (${request.created_by_admin.name})` : ''}` : ''}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <QuotationRequestGuide />
@@ -280,6 +282,26 @@ export default function QuotationRequestDetailPage() {
 
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {actionError ? <Alert tone="error">{actionError}</Alert> : null}
+
+      {request.status === 'CHANGE_REQUESTED' ? (
+        <section
+          className={`${panelClass} flex flex-wrap items-center justify-between gap-3 border-warning/30 bg-warning-soft p-4`}
+        >
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-ink">Customer requested changes</h2>
+            <p className="mt-1 text-sm text-gray-700">
+              The items added in this change request are saved on the request. Create the
+              next version to include them, then confirm prices and quantities.
+            </p>
+          </div>
+          <Link
+            to={`/admin/quotation-requests/${request.id}/versions/new`}
+            className={primaryButtonClass}
+          >
+            Create next version
+          </Link>
+        </section>
+      ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <section className={`${panelClass} p-5 lg:col-span-2`}>
@@ -410,6 +432,20 @@ export default function QuotationRequestDetailPage() {
         </div>
       </div>
 
+      {request.can_edit_items ? (
+        <AdminRequestItemsEditor
+          request={request}
+          onChanged={refresh}
+          onError={setActionError}
+        />
+      ) : request.items.some((item) => item.is_manual) ? (
+        <AdminManualItemSupplierList
+          request={request}
+          onChanged={refresh}
+          onError={setActionError}
+        />
+      ) : null}
+
       <section className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -449,7 +485,11 @@ export default function QuotationRequestDetailPage() {
         ) : null}
 
         {request.suppliers.length === 0 ? (
-          <Alert tone="warning">No supplier group could be derived from this request.</Alert>
+          <Alert tone="warning">
+            No supplier group could be derived from this request yet. Choose a supplier for the
+            manual items above, or contact suppliers outside the system and price the lines in the
+            quotation version.
+          </Alert>
         ) : (
           request.suppliers.map((group) => (
             <SupplierCommunicationPanel

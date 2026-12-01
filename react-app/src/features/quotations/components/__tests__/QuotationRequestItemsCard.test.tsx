@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import {
   DEFAULT_LOCALE,
@@ -8,10 +9,10 @@ import {
 import type { QuotationRequestItem } from '../../api/quotationsApi';
 import QuotationRequestItemsCard from '../QuotationRequestItemsCard';
 
-function render(items: QuotationRequestItem[]): string {
+function render(items: QuotationRequestItem[], footer?: ReactNode): string {
   return renderToString(
     <I18nProvider>
-      <QuotationRequestItemsCard items={items} />
+      <QuotationRequestItemsCard items={items} footer={footer} />
     </I18nProvider>,
   );
 }
@@ -51,5 +52,14 @@ describe('QuotationRequestItemsCard', () => {
     expect(html).toContain(t('requestedItems'));
     expect(html).toContain(t('noRequestedItems'));
     expect(html).not.toContain('Bluetooth Earbuds Pro MDL-0040');
+  });
+
+  it('renders the footer inside the card, after the price note', () => {
+    const html = render([item], <p>Version 2 summary</p>);
+
+    expect(html).toContain('Version 2 summary');
+    expect(html.indexOf(t('displayPriceOnly'))).toBeLessThan(
+      html.indexOf('Version 2 summary'),
+    );
   });
 });

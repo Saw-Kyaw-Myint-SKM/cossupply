@@ -16,6 +16,7 @@ const RegisterPage = lazy(() => import('../features/auth/pages/RegisterPage'));
 
 // Customer Pages
 const CustomerDashboardPage = lazy(() => import('../features/dashboard/pages/CustomerDashboardPage'));
+const ProfilePage = lazy(() => import('../features/customer/pages/ProfilePage'));
 const NotificationsPage = lazy(() => import('../features/notifications/pages/NotificationsPage'));
 const QuotationRequestFormPage = lazy(() => import('../features/quotations/pages/QuotationRequestFormPage'));
 const QuotationListPage = lazy(() => import('../features/quotations/pages/QuotationListPage'));
@@ -45,6 +46,9 @@ const QuotationRequestListPage = lazy(
 const QuotationRequestDetailPage = lazy(
   () => import('../features/admin/pages/QuotationRequestDetailPage'),
 );
+const AdminQuotationRequestCreatePage = lazy(
+  () => import('../features/admin/pages/AdminQuotationRequestCreatePage'),
+);
 const QuotationVersionDetailPage = lazy(
   () => import('../features/admin/pages/QuotationVersionDetailPage'),
 );
@@ -64,6 +68,7 @@ const AdminCustomersPage = lazy(() => import('../features/admin/pages/CustomersP
 import { AppLayout } from '../components/layout/AppLayout';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { CustomerLayout } from '../components/layout/CustomerLayout';
+import { NotificationsLayout } from '../components/layout/NotificationsLayout';
 
 // Route guards
 import {
@@ -118,6 +123,14 @@ export const router = createBrowserRouter([
         element: (
           <Suspense fallback={<PageLoader />}>
             <AdminDashboardPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'notifications',
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <NotificationsPage />
           </Suspense>
         ),
       },
@@ -262,6 +275,14 @@ export const router = createBrowserRouter([
         element: (
           <Suspense fallback={<PageLoader />}>
             <QuotationRequestListPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'quotation-requests/new',
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <AdminQuotationRequestCreatePage />
           </Suspense>
         ),
       },
@@ -422,16 +443,6 @@ export const router = createBrowserRouter([
           </GuestRoute>
         ),
       },
-      {
-        path: 'notifications',
-        element: (
-          <AuthenticatedRoute>
-            <Suspense fallback={<PageLoader />}>
-              <NotificationsPage />
-            </Suspense>
-          </AuthenticatedRoute>
-        ),
-      },
 
       // Admin Auth Route (outside admin layout)
       {
@@ -453,6 +464,28 @@ export const router = createBrowserRouter([
     ],
   },
 
+  // Notifications are shared by customers and admins, so the shell is picked
+  // per role: customers get the dashboard layout, admins the storefront header.
+  {
+    path: '/notifications',
+    element: (
+      <AuthenticatedRoute>
+        <NotificationsLayout />
+      </AuthenticatedRoute>
+    ),
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        index: true,
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <NotificationsPage />
+          </Suspense>
+        ),
+      },
+    ],
+  },
+
   // Customer routes own their layout: the storefront header, mobile drawer,
   // and page padding must never wrap the dashboard.
   {
@@ -469,6 +502,25 @@ export const router = createBrowserRouter([
         element: (
           <Suspense fallback={<PageLoader />}>
             <CustomerDashboardPage />
+          </Suspense>
+        ),
+      },
+    ],
+  },
+  {
+    path: '/profile',
+    element: (
+      <CustomerProtectedRoute>
+        <CustomerLayout />
+      </CustomerProtectedRoute>
+    ),
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        index: true,
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <ProfilePage />
           </Suspense>
         ),
       },

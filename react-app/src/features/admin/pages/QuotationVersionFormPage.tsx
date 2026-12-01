@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { FiLoader, FiSearch, FiX } from 'react-icons/fi';
 import {
   Alert,
   FALLBACK_THUMB,
@@ -21,11 +22,13 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { formatMMK } from '../../../lib/money';
 import { useToast } from '../../../components/ui/Toast';
+import { listProducts, type Product } from '../api/productsApi';
 import {
   createQuotationVersion,
   getAdminQuotationRequest,
   getQuotationVersion,
   updateQuotationVersion,
+  type AdminQuotationItem,
   type QuotationRequestDetailResult,
   type QuotationVersion,
   type QuotationVersionInput,
@@ -33,9 +36,12 @@ import {
 import { QuotationVersionGuide } from '../components/QuotationVersionGuide';
 import {
   buildVersionPayload,
+  createManualLine,
   createVersionFormState,
   editVersionFormState,
   localVersionError,
+  missingRequestItemLines,
+  parseWhole,
   previewTotals,
   type VersionFormState,
   type VersionLineState,
@@ -47,6 +53,34 @@ interface FormContext {
   customerName: string;
   serviceFeeDefault: number;
   validityDays: number;
+  requestItems: AdminQuotationItem[];
+}
+
+/** Turn a catalog product into a new editable quotation line. */
+function catalogVersionLine(product: Product): VersionLineState {
+  const price = product.price;
+  const retail = price?.retail_price ?? 0;
+  const discount = price?.discount_price ?? null;
+  const displayPrice =
+    discount !== null && discount > 0 && discount < retail ? discount : retail;
+
+  return {
+    key: `catalog-${product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    product_id: product.id,
+    product_name: product.name_en ?? product.name_mm,
+    specification: product.specification ?? '',
+    sku: product.sku,
+    unit: product.unit,
+    supplier_name: product.supplier?.shop_name ?? null,
+    photo_url: product.photo_url,
+    is_manual: false,
+    quantity: '1',
+    unit_price: displayPrice > 0 ? String(displayPrice) : '',
+    discount: '0',
+    delivery_date: '',
+    warranty_note: '',
+    supplier_note: '',
+  };
 }
 
 export default function QuotationVersionFormPage() {
@@ -65,7 +99,37 @@ export default function QuotationVersionFormPage() {
   const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [itemsNotice, setItemsNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [catalogResults, setCatalogResults] = useState<Product[] | null>(null);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+
+  useEffect(() => {
+    const query = catalogQuery.trim();
+
+    if (!catalogOpen || query.length < 2) {
+      setCatalogResults(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setCatalogBusy(true);
+      const response = await listProducts({ search: query.slice(0, 100), per_page: 8 });
+
+      if (cancelled) return;
+
+      setCatalogBusy(false);
+      setCatalogResults(response.success && response.data ? response.data.products : []);
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [catalogOpen, catalogQuery]);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +172,7 @@ export default function QuotationVersionFormPage() {
                 serviceFeeDefault:
                   requestResponse.data.service_fee_default_percentage,
                 validityDays: requestResponse.data.quotation_validity_days,
+                requestItems: requestResponse.data.quotation_request.items,
               }
             : {
                 requestId: quotation.quotation_request_id,
@@ -115,6 +180,7 @@ export default function QuotationVersionFormPage() {
                 customerName: 'Customer',
                 serviceFeeDefault: quotation.service_fee_percentage,
                 validityDays: 7,
+                requestItems: [],
               },
         );
 
@@ -155,6 +221,7 @@ export default function QuotationVersionFormPage() {
         customerName: requestData.quotation_request.customer_name,
         serviceFeeDefault: requestData.service_fee_default_percentage,
         validityDays: requestData.quotation_validity_days,
+        requestItems: requestData.quotation_request.items,
       });
       setLoading(false);
     };
@@ -188,6 +255,62 @@ export default function QuotationVersionFormPage() {
       current
         ? { ...current, items: current.items.filter((item) => item.key !== key) }
         : current,
+    );
+  };
+
+  const addManualLine = () => {
+    setItemsNotice(null);
+    setForm((current) =>
+      current ? { ...current, items: [...current.items, createManualLine()] } : current,
+    );
+  };
+
+  const addCatalogProduct = (product: Product) => {
+    setItemsNotice(null);
+
+    setForm((current) => {
+      if (!current) return current;
+
+      const existing = current.items.find((line) => line.product_id === product.id);
+
+      if (existing) {
+        setItemsNotice(
+          `${product.name_en ?? product.name_mm} is already in this draft; its quantity was increased by 1.`,
+        );
+
+        return {
+          ...current,
+          items: current.items.map((line) =>
+            line.key === existing.key
+              ? { ...line, quantity: String(parseWhole(line.quantity) + 1) }
+              : line,
+          ),
+        };
+      }
+
+      return { ...current, items: [...current.items, catalogVersionLine(product)] };
+    });
+
+    setCatalogOpen(false);
+    setCatalogQuery('');
+    setCatalogResults(null);
+  };
+
+  const addMissingRequestItems = () => {
+    if (!form || !context) return;
+
+    const missingLines = missingRequestItemLines(context.requestItems, form.items);
+
+    if (missingLines.length === 0) {
+      setItemsNotice('All request items are already included in this version.');
+      return;
+    }
+
+    setItemsNotice(
+      `${missingLines.length} request ${missingLines.length === 1 ? 'item' : 'items'} added. Review quantities and prices before saving.`,
+    );
+    setForm((current) =>
+      current ? { ...current, items: [...current.items, ...missingLines] } : current,
     );
   };
 
@@ -288,6 +411,7 @@ export default function QuotationVersionFormPage() {
   }
 
   const totals = previewTotals(form);
+  const missingRequestItemCount = missingRequestItemLines(context.requestItems, form.items).length;
 
   return (
     <div className="space-y-6">
@@ -312,6 +436,7 @@ export default function QuotationVersionFormPage() {
       />
 
       {generalError ? <Alert tone="error">{generalError}</Alert> : null}
+      {itemsNotice ? <Alert tone="success">{itemsNotice}</Alert> : null}
 
       {Object.keys(fieldErrors).length > 0 ? (
         <Alert tone="error">
@@ -334,14 +459,132 @@ export default function QuotationVersionFormPage() {
             <div>
               <h2 className="text-base font-semibold text-ink">Confirmed quotation lines</h2>
               <p className="mt-1 text-xs text-gray-600">
-                Items come from the customer request. Remove a line only if the supplier cannot
-                fulfil it.
+                Items come from the request. Manual lines are free-text items that are not in the
+                catalog.
               </p>
             </div>
-            <p className="text-xs text-gray-500">
-              {form.items.length} {form.items.length === 1 ? 'line' : 'lines'}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCatalogOpen((open) => !open)}
+                className={secondaryButtonClass}
+              >
+                <span aria-hidden="true" className="mr-1 text-base leading-none">
+                  +
+                </span>
+                Add catalog item
+              </button>
+              <button type="button" onClick={addManualLine} className={secondaryButtonClass}>
+                <span aria-hidden="true" className="mr-1 text-base leading-none">
+                  +
+                </span>
+                Add manual line
+              </button>
+              <button
+                type="button"
+                onClick={addMissingRequestItems}
+                disabled={missingRequestItemCount === 0}
+                title={
+                  missingRequestItemCount === 0
+                    ? 'All request items are already included in this version.'
+                    : 'Add the customer request items missing from this draft.'
+                }
+                className={secondaryButtonClass}
+              >
+                <span aria-hidden="true" className="mr-1 text-base leading-none">
+                  +
+                </span>
+                Add missing request items
+                {missingRequestItemCount > 0 ? ` (${missingRequestItemCount})` : ''}
+              </button>
+              <p className="text-xs text-gray-500">
+                {form.items.length} {form.items.length === 1 ? 'line' : 'lines'}
+              </p>
+            </div>
           </div>
+
+          {catalogOpen ? (
+            <div className="border-b border-rule bg-white p-4">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="version-catalog-search"
+                  className="block text-sm font-medium text-gray-900"
+                >
+                  Find a catalog product
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setCatalogOpen(false)}
+                  aria-label="Close catalog search"
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100"
+                >
+                  <FiX aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-2 flex items-center gap-2 rounded-lg border border-rule bg-white px-3">
+                <FiSearch aria-hidden="true" className="h-4 w-4 flex-none text-gray-400" />
+                <input
+                  id="version-catalog-search"
+                  type="text"
+                  value={catalogQuery}
+                  onChange={(event) => setCatalogQuery(event.target.value)}
+                  className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none"
+                  placeholder="Name, SKU, brand or model"
+                  autoComplete="off"
+                />
+                {catalogBusy ? (
+                  <FiLoader aria-hidden="true" className="h-4 w-4 animate-spin text-gray-400" />
+                ) : null}
+              </div>
+
+              {catalogResults ? (
+                catalogResults.length === 0 ? (
+                  <p className="mt-2 text-xs text-gray-500">
+                    No catalog product matches. Use “Add manual line” instead.
+                  </p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-rule rounded-lg border border-rule">
+                    {catalogResults.map((product) => (
+                      <li key={product.id}>
+                        <button
+                          type="button"
+                          onClick={() => addCatalogProduct(product)}
+                          className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50"
+                        >
+                          <img
+                            src={product.photo_url ?? FALLBACK_THUMB}
+                            alt=""
+                            className="h-9 w-9 rounded border border-rule object-cover"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium text-ink">
+                              {product.name_en ?? product.name_mm}
+                            </span>
+                            <span className="block text-xs text-gray-500">
+                              {[product.sku, product.unit, product.supplier?.shop_name]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          </span>
+                          {product.price ? (
+                            <span className="text-xs text-gray-600">
+                              {formatMMK(
+                                product.price.discount_price !== null &&
+                                  product.price.discount_price > 0 &&
+                                  product.price.discount_price < product.price.retail_price
+                                  ? product.price.discount_price
+                                  : product.price.retail_price,
+                              )}
+                            </span>
+                          ) : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : null}
+            </div>
+          ) : null}
 
           {form.items.length === 0 ? (
             <div className="p-6">
@@ -363,7 +606,14 @@ export default function QuotationVersionFormPage() {
                         className="h-14 w-14 flex-none rounded-lg border border-rule bg-gray-50 object-cover"
                       />
                       <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-ink">{item.product_name}</h3>
+                        <h3 className="text-sm font-semibold text-ink">
+                          {item.product_name || 'Manual line'}
+                          {item.is_manual ? (
+                            <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                              Manual
+                            </span>
+                          ) : null}
+                        </h3>
                         <p className="mt-1 text-xs text-gray-500">
                           {[item.sku, item.unit ? `Unit: ${item.unit}` : null, item.supplier_name, item.specification]
                             .filter(Boolean)
@@ -379,6 +629,70 @@ export default function QuotationVersionFormPage() {
                       Remove line
                     </button>
                   </div>
+
+                  {item.is_manual ? (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="sm:col-span-1">
+                        <label
+                          htmlFor={`name-${item.key}`}
+                          className="block text-sm font-medium text-gray-900"
+                        >
+                          Product name
+                        </label>
+                        <input
+                          id={`name-${item.key}`}
+                          type="text"
+                          maxLength={255}
+                          value={item.product_name}
+                          onChange={(event) =>
+                            updateLine(item.key, { product_name: event.target.value })
+                          }
+                          className={`${inputClass(Boolean(fieldError(`items.${index}.product_name`)))} mt-1`}
+                          placeholder="Item name from the customer list"
+                        />
+                        {fieldError(`items.${index}.product_name`) ? (
+                          <p className="mt-1 text-sm text-red-600">
+                            {fieldError(`items.${index}.product_name`)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`unit-${item.key}`}
+                          className="block text-sm font-medium text-gray-900"
+                        >
+                          Unit
+                        </label>
+                        <input
+                          id={`unit-${item.key}`}
+                          type="text"
+                          maxLength={50}
+                          value={item.unit}
+                          onChange={(event) => updateLine(item.key, { unit: event.target.value })}
+                          className={`${inputClass(false)} mt-1`}
+                          placeholder="e.g. bag, pcs"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`sku-${item.key}`}
+                          className="block text-sm font-medium text-gray-900"
+                        >
+                          Reference / SKU
+                        </label>
+                        <input
+                          id={`sku-${item.key}`}
+                          type="text"
+                          maxLength={100}
+                          value={item.sku ?? ''}
+                          onChange={(event) =>
+                            updateLine(item.key, { sku: event.target.value || null })
+                          }
+                          className={`${inputClass(false)} mt-1`}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div>

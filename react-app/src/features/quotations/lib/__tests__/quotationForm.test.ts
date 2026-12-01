@@ -409,6 +409,58 @@ describe('buildQuotationRequestPayload — save-to-address-book preparation', ()
   });
 });
 
+describe('buildQuotationRequestPayload — manual items', () => {
+  it('supports a manual-only request without a cart', () => {
+    const built = buildQuotationRequestPayload({
+      ...baseArgs(),
+      items: [],
+      manualItems: [
+        { key: 'm1', product_name: ' Custom steel bracket ', quantity: '3', unit: 'pcs' },
+      ],
+    });
+
+    expect(built.ok).toBe(true);
+    expect(built.payload?.items).toEqual([
+      { product_name: 'Custom steel bracket', quantity: 3, unit: 'pcs' },
+    ]);
+  });
+
+  it('appends manual lines after the catalog lines', () => {
+    const built = buildQuotationRequestPayload({
+      ...baseArgs(),
+      manualItems: [{ key: 'm1', product_name: 'Unknown paint', quantity: '4', unit: '' }],
+    });
+
+    expect(built.payload?.items).toEqual([
+      { product_id: 1, quantity: 2 },
+      { product_name: 'Unknown paint', quantity: 4 },
+    ]);
+  });
+
+  it('validates manual names and quantities', () => {
+    const built = buildQuotationRequestPayload({
+      ...baseArgs(),
+      items: [],
+      manualItems: [{ key: 'm1', product_name: '   ', quantity: '0', unit: '' }],
+    });
+
+    expect(built.ok).toBe(false);
+    expect(built.itemErrors).toEqual([
+      { key: 'items.0.product_name', message: 'manualItemNameRequired' },
+      { key: 'items.0.quantity', message: 'manualItemQuantityInvalid' },
+    ]);
+  });
+
+  it('requires at least one line', () => {
+    const built = buildQuotationRequestPayload({ ...baseArgs(), items: [] });
+
+    expect(built.ok).toBe(false);
+    expect(built.itemErrors).toEqual([
+      { key: 'items', message: 'manualItemRequired' },
+    ]);
+  });
+});
+
 describe('splitServerErrors', () => {
   it('routes item keys to the banner and the rest to form fields', () => {
     const split = splitServerErrors({

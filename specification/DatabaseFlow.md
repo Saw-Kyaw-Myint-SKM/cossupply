@@ -496,6 +496,50 @@ amount_remaining = amount_due - amount_collected
 CASH_COLLECTED/PAYMENT_CONFIRMED requires amount_collected = amount_due
 ```
 
+### `order_invoices`
+
+Order တစ်ခုလျှင် invoice တစ်ခုသာ ရှိသည်။ Supplier confirmation အောင်မြင်ချိန်တွင် အလိုအလျောက် ထုတ်ပေးပြီး customer၊ ပို့ဆောင်လိပ်စာ၊ item နှင့် ငွေပမာဏများကို snapshot အနေဖြင့် ကူးယူသိမ်းသည်။ Order ပယ်ဖျက်လျှင် invoice ကို မဖျက်ဘဲ `VOID` အဖြစ် မှတ်တမ်းတင်ပြီး PDF တွင် VOID watermark ထည့်သည်။
+
+```text
+id PK
+order_id UNIQUE FK -> orders.id
+invoice_number UNIQUE
+status (ISSUED/VOID)
+issued_at
+voided_at NULL
+customer_name
+company_name NULL
+phone
+email NULL
+delivery_address
+city
+township NULL
+landmark NULL
+subtotal
+discount
+delivery_fee
+service_fee_percentage
+service_fee
+total_amount
+currency DEFAULT 'MMK'
+items JSON
+file_path NULL
+generated_by NULL FK -> admins.id
+note NULL
+created_at
+updated_at
+```
+
+Rules:
+
+```text
+invoice_number = {invoice_number_prefix}-{year}-{order_id padded 6}
+one invoice per order
+issued only after supplier confirmation
+VOID keeps the document downloadable for audit
+items/totals are snapshots; later order edits do not change an issued invoice
+```
+
 ### `order_status_histories`
 
 ```text

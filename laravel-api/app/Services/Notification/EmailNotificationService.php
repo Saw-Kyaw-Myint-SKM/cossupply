@@ -3,10 +3,12 @@
 namespace App\Services\Notification;
 
 use App\Enums\EmailType;
+use App\Models\Admin;
 use App\Models\EmailLog;
 use App\Models\Order;
+use App\Models\OrderInvoice;
 use App\Models\Quotation;
-use App\Models\QuotationPdf;
+use App\Services\Setting\SettingService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Mail;
@@ -24,6 +26,10 @@ use Throwable;
  */
 class EmailNotificationService
 {
+    public function __construct(
+        private readonly SettingService $settings,
+    ) {}
+
     /**
      * Revise and resend a previously attempted email.
      */
@@ -31,7 +37,7 @@ class EmailNotificationService
     {
         $type = EmailType::tryFrom($log->email_type);
 
-        if ($type === null) {
+        if ($type === null || ! $type->isResendable()) {
             throw ValidationException::withMessages([
                 'email_log' => ['This email type cannot be resent.'],
             ]);
@@ -72,35 +78,84 @@ class EmailNotificationService
 
     public function sendQuotation(Quotation $quotation, bool $resend = false): EmailLog
     {
-        $quotation->loadMissing(['quotationRequest', 'pdfs']);
-        $request = $quotation->quotationRequest;
-        $recipient = trim((string) $request?->email);
-        $subject = sprintf(
-            '%sQuotation %s (version %d)',
-            $resend ? 'Resent: ' : '',
-            $quotation->quotation_number,
-            $quotation->version,
-        );
-
+        $data = $this->quotationViewData($quotation, $resend);
+        $recipient = trim((string) $quotation->quotationRequest?->email);
         $pdf = $quotation->pdfs->sortByDesc('generated_at')->first();
 
         return $this->deliver(
             view: 'emails.quotation',
-            data: ['quotation' => $quotation],
+            data: $data,
             recipient: $recipient,
-            subject: $subject,
+            subject: $data['subject'],
             type: EmailType::QUOTATION_SENT,
             related: $quotation,
-            pdf: $pdf,
+            attachmentPath: $pdf?->file_path,
+            attachmentName: $pdf?->file_name,
             error: $recipient === ''
                 ? 'The customer has no email address on this quotation request.'
                 : null,
         );
     }
 
-    public function sendOrderConfirmed(Order $order): EmailLog
+    /**
+     * View data for the quotation email.
+     *
+     * Shared by the sender and the `email:preview` command so the rendered
+     * preview is identical to the delivered message.
+     *
+     * @return array<string, mixed>
+     */
+    public function quotationViewData(Quotation $quotation, bool $resend = false): array
+    {
+        $quotation->loadMissing(['quotationRequest', 'items', 'pdfs']);
+
+        return [
+            'subject' => $this->quotationSubject($quotation, $resend),
+            'quotation' => $quotation,
+            'ctaUrl' => $this->quotationUrl($quotation),
+            'frontendUrl' => $this->frontendUrl(),
+            ...$this->companyDetails(),
+        ];
+    }
+
+    /**
+     * Alert one Admin about customer activity that needs a response.
+     *
+     * These alerts are operational, not customer-facing, so they are logged
+     * with their own type and cannot be resent from the email log.
+     */
+    public function sendAdminAlert(
+        Admin $admin,
+        string $title,
+        string $message,
+        Model $related,
+        string $actionUrl,
+        string $actionLabel = 'Open admin workspace',
+    ): EmailLog {
+        $recipient = trim((string) $admin->email);
+
+        return $this->deliver(
+            view: 'emails.admin-alert',
+            data: [
+                'adminName' => $admin->name,
+                'title' => $title,
+                'alertMessage' => $message,
+                'actionUrl' => $actionUrl,
+                'actionLabel' => $actionLabel,
+            ],
+            recipient: $recipient,
+            subject: sprintf('[CoSupply] %s', $title),
+            type: EmailType::ADMIN_ALERT,
+            related: $related,
+            error: $recipient === '' ? 'The admin has no email address.' : null,
+        );
+    }
+
+    public function sendOrderConfirmed(Order $order, ?OrderInvoice $invoice = null): EmailLog
     {
         $order->loadMissing('items');
+
+        $invoice ??= OrderInvoice::query()->where('order_id', $order->id)->first();
 
         return $this->deliver(
             view: 'emails.order-confirmed',
@@ -109,6 +164,10 @@ class EmailNotificationService
             subject: sprintf('Order %s confirmed', $order->order_number),
             type: EmailType::ORDER_CONFIRMED,
             related: $order,
+            attachmentPath: $invoice?->file_path,
+            attachmentName: $invoice !== null
+                ? sprintf('%s.pdf', $invoice->invoice_number)
+                : null,
             error: trim((string) $order->email) === ''
                 ? 'The order has no customer email address.'
                 : null,
@@ -178,20 +237,44 @@ class EmailNotificationService
         string $subject,
         EmailType $type,
         Model $related,
-        ?QuotationPdf $pdf = null,
+        ?string $attachmentPath = null,
+        ?string $attachmentName = null,
         ?string $error = null,
     ): EmailLog {
+        // Every template needs the master company details for its footer.
+        // A caller may override them, which keeps the preview command honest.
+        $data = [
+            ...$this->companyDetails(),
+            'subject' => $subject,
+            'frontendUrl' => $this->frontendUrl(),
+            ...$data,
+        ];
+
         if ($error !== null) {
             return $this->record($related, $type, $recipient, $subject, 'FAILED', null, $error);
         }
 
+        $fromAddress = trim((string) config('mail.from.address', 'hello@example.com'));
+        $fromName = trim((string) config('mail.from.name', 'CoSupply'));
+
         try {
-            Mail::send($view, $data, function (Message $message) use ($recipient, $subject, $pdf): void {
+            Mail::send($view, $data, function (Message $message) use ($recipient, $subject, $attachmentPath, $attachmentName, $fromAddress, $fromName): void {
                 $message->to($recipient)->subject($subject);
 
-                if ($pdf !== null && Storage::disk('local')->exists($pdf->file_path)) {
-                    $message->attach(Storage::disk('local')->path($pdf->file_path), [
-                        'as' => $pdf->file_name,
+                if ($fromAddress !== '') {
+                    // cPanel rejects a sender that differs from the SMTP
+                    // mailbox, so keep From and Reply-To on that address.
+                    $message->from($fromAddress, $fromName !== '' ? $fromName : null);
+                    $message->replyTo($fromAddress, $fromName !== '' ? $fromName : null);
+                }
+
+                if (
+                    $attachmentPath !== null
+                    && $attachmentName !== null
+                    && Storage::disk('local')->exists($attachmentPath)
+                ) {
+                    $message->attach(Storage::disk('local')->path($attachmentPath), [
+                        'as' => $attachmentName,
                         'mime' => 'application/pdf',
                     ]);
                 }
@@ -209,6 +292,56 @@ class EmailNotificationService
                 substr($exception->getMessage(), 0, 2000),
             );
         }
+    }
+
+    /**
+     * Build the subject shown in the inbox and email log.
+     */
+    private function quotationSubject(Quotation $quotation, bool $resend): string
+    {
+        $subject = sprintf('Your quotation %s is ready', $quotation->quotation_number);
+
+        if ($quotation->valid_until !== null) {
+            $subject .= ' — valid until '.$quotation->valid_until->format('d M Y');
+        }
+
+        return $resend ? 'Reminder: '.$subject : $subject;
+    }
+
+    /**
+     * Customer SPA link for this quotation version.
+     */
+    private function quotationUrl(Quotation $quotation): string
+    {
+        return sprintf(
+            '%s/quotations/%d/versions/%d',
+            $this->frontendUrl(),
+            $quotation->quotation_request_id,
+            $quotation->id,
+        );
+    }
+
+    /**
+     * Public contact details from the master settings, empty fields included
+     * so the shared layout can hide them.
+     *
+     * @return array<string, string>
+     */
+    private function companyDetails(): array
+    {
+        $name = trim((string) $this->settings->get('company_name', 'CoSupply'));
+
+        return [
+            'companyName' => $name !== '' ? $name : 'CoSupply',
+            'companyPhone' => trim((string) $this->settings->get('company_phone', '')),
+            'companyEmail' => trim((string) $this->settings->get('company_email', '')),
+            'companyAddress' => trim((string) $this->settings->get('company_address', '')),
+        ];
+    }
+
+    private function frontendUrl(): string
+    {
+        return rtrim((string) config('app.frontend_url', 'http://localhost:5173'), '/');
     }
 
     private function record(

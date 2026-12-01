@@ -87,7 +87,7 @@ class CashReceiptPdfService
      */
     public function generate(CashPayment $payment): string
     {
-        $payment->loadMissing(['order.items']);
+        $payment->loadMissing(['order.items.product']);
 
         $order = $payment->order;
 

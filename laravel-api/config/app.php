@@ -56,6 +56,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Customer-facing SPA URL
+    |--------------------------------------------------------------------------
+    |
+    | Used to build links inside transactional email. FRONTEND_URL may hold a
+    | comma-separated list of allowed origins, so only the first entry is used
+    | as the canonical public origin.
+    |
+    */
+
+    'frontend_url' => rtrim(trim(explode(',', (string) env('FRONTEND_URL', 'http://localhost:5173'))[0]), '/'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

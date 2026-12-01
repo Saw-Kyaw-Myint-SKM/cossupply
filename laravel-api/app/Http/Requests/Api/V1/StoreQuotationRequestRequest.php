@@ -32,9 +32,13 @@ class StoreQuotationRequestRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', Rule::exists('products', 'id')],
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.product_id' => ['nullable', 'integer', Rule::exists('products', 'id')],
             'items.*.variant_id' => ['nullable', 'integer', Rule::exists('product_variants', 'id')],
+            'items.*.product_name' => ['nullable', 'string', 'max:255'],
+            'items.*.unit' => ['nullable', 'string', 'max:50'],
+            'items.*.sku' => ['nullable', 'string', 'max:100'],
+            'items.*.specification' => ['nullable', 'string', 'max:2000'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:50', new PhoneNumber],
@@ -80,17 +84,37 @@ class StoreQuotationRequestRequest extends FormRequest
                     }
 
                     $productKey = "items.{$index}.product_id";
+                    $nameKey = "items.{$index}.product_name";
                     $variantKey = "items.{$index}.variant_id";
                     $quantityKey = "items.{$index}.quantity";
 
                     // Structural validation already failed for this item.
                     if ($validator->errors()->has($productKey)
+                        || $validator->errors()->has($nameKey)
                         || $validator->errors()->has($variantKey)
                         || $validator->errors()->has($quantityKey)) {
                         continue;
                     }
 
-                    $productId = (int) $item['product_id'];
+                    $productId = isset($item['product_id']) && $item['product_id'] !== null
+                        ? (int) $item['product_id']
+                        : null;
+                    $name = trim((string) ($item['product_name'] ?? ''));
+
+                    // A line is either a catalog product or a free-text item
+                    // the customer could not find in the catalog.
+                    if ($productId === null) {
+                        if ($name === '') {
+                            $validator->errors()->add(
+                                $productKey,
+                                'Choose a catalog product or enter a manual product name.',
+                            );
+                        }
+
+                        // Manual lines have no catalog/stock/MOQ rules.
+                        continue;
+                    }
+
                     $variantId = isset($item['variant_id']) && $item['variant_id'] !== null
                         ? (int) $item['variant_id']
                         : null;

@@ -141,7 +141,8 @@ class CustomerQuotationController extends Controller
         $result = $this->quotations->requestChange(
             $customer,
             $owned,
-            $request->validated('customer_note'),
+            $request->validated('customer_note') ?? '',
+            $request->validated('items') ?? [],
             $request->ip(),
         );
 

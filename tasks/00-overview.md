@@ -29,6 +29,9 @@
 11. `11-notifications-and-email.md`
 12. `12-audit-security-and-validation.md`
 13. `13-testing-and-deployment.md`
+14. `14-order-invoices.md`
+15. `15-admin-created-quotation-request.md`
+16. `16-manual-items-in-quotation-request.md`
 
 ## Global Definition of Done
 

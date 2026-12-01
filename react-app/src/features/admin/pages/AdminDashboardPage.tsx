@@ -457,7 +457,7 @@ export default function AdminDashboardPage() {
             description={t('adminActionHistory')}
           />
           <QuickLink
-            to="/notifications"
+            to="/admin/notifications"
             icon={<FiBell aria-hidden="true" />}
             label={t('notifications')}
             description={t('notificationCenter')}

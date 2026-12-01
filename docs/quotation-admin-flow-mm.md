@@ -77,6 +77,68 @@ Supplier confirmation → Preparing → Ready to ship → Out for delivery
 
 ---
 
+### ၃.၁.၁ Admin က customer ကိုယ်စား request ဖန်တီးခြင်း
+
+တစ်ခါတစ်လေမှာ customer က website cart မှာ product မရွေးဘဲ သူ့ဆီမှာ
+ပစ္စည်းစာရင်း အဆင်သင့်ရှိပြီး Viber / ဖုန်း / စာရွက် နဲ့ ပေးလာတတ်ပါတယ်။
+အဲဒီအခါ Admin က အောက်ပါအတိုင်း request တစ်ခု ဖန်တီးနိုင်ပါတယ်။
+
+1. **Admin → Quotation requests → New quotation request**
+2. **Registered active customer** တစ်ယောက်ကို ရွေး။
+   - Customer profile နဲ့ saved address တွေက contact/delivery field တွေကို
+     prefill လုပ်ပေးတယ်။
+3. ပစ္စည်းစာရင်းကို နည်းလမ်း ၃ မျိုးနဲ့ ထည့်နိုင်တယ်:
+   - **Catalog product** — name/SKU/brand/model နဲ့ ရှာပြီး ရွေး
+   - **Paste / CSV import** — `name, quantity, optional unit price` အတိုင်း
+     paste ဒါမှမဟုတ် Excel ကနေ CSV export လုပ်ပြီး upload
+     - SKU/name အတိအကျ ကိုက်ရင် catalog line အဖြစ် အလိုအလျောက် ရွေး
+     - မကိုက်ရင် နီးစပ်တဲ့ product suggestions ပြ၊ မဟုတ်ရင် manual line အဖြစ် ထား
+   - **Manual item** — catalog မရှိတဲ့ ပစ္စည်းအတွက် နာမည်/unit/qty/price ရိုက်ထည့်
+4. **Create request** နှိပ်တဲ့အခါ:
+   - Request status = `NEW`
+   - `source = admin` နဲ့ `created_by_admin_id` သိမ်း
+   - Item တွေကို immutable snapshot အနေနဲ့ သိမ်း
+   - Quotation number ထုတ်
+5. Request detail မှာ Admin-created request ဖြစ်ရင် item တွေကို
+   **Add / Edit / Remove** လုပ်နိုင်တယ် (request က `ACCEPTED`/`REJECTED`/
+   `CANCELLED` မဖြစ်သေးသရွေ့)။ ပြောင်းတိုင်း audit log မှတ်တယ်။
+6. ပြီးရင် ပုံမှန် flow အတိုင်း — Draft version → PDF → Send →
+   Customer portal က Accept → Order။
+
+> **ကန့်သတ်ချက်** — Customer ကိုယ်တိုင် cart ကနေ တင်ထားတဲ့ request ရဲ့
+> မူရင်း items တွေကို မပြင်နိုင်ပါ။ Admin-created request (`source = admin`)
+> တွေကိုပဲ ပြင်ခွင့်ပေးထားတယ်။
+
+---
+
+### ၃.၁.၂ Request Quotation page မှာ catalog မရှိတဲ့ ပစ္စည်း ထည့်ခြင်း
+
+Customer က catalog မှာ မတွေ့တဲ့ပစ္စည်းကို သီးခြား page မဟုတ်ဘဲ
+**Request Quotation page (`/quotations/new`)** မှာပဲ ထည့်နိုင်တယ်။
+
+1. Cart ထဲက product တွေနဲ့အတူ **"Can't find an item? Add it here"** မှာ
+   - ပစ္စည်းအမည် (မဖြစ်မနေ)
+   - unit (ရွေးချယ်နိုင်သည်)
+   - quantity
+2. Cart ဗလာဖြစ်နေရင်လည်း manual item တစ်ခုအနည်းဆုံး ထည့်ပြီး request တင်နိုင်
+3. Submit → request ထဲမှာ catalog line တွေနဲ့ manual line တွေ ရောပါတယ်
+   - Manual line: `product_id = null`, `is_manual = true`
+4. ကျန်တဲ့ flow က ပုံမှန်အတိုင်း — Admin queue → version → send → accept → order
+
+**Admin ဘက်က ဆက်လုပ်ရမှာ**
+
+- Manual item တွေမှာ supplier မရှိသေးရင် request detail မှာ **Supplier** ရွေးပေးပါ
+  (customer ရဲ့ ပစ္စည်းအမည်/အရေအတွက် မပြောင်း၊ supplier routing ပဲ ထည့်တာ)
+- Supplier သတ်မှတ်ပြီးရင် ပုံမှန် supplier contact log လုပ်နိုင်
+- Version builder မှာ manual line ကို ဈေးထည့်၊ လိုရင် **Add catalog item** နဲ့
+  catalog product အဖြစ် ပြောင်းနိုင်
+- Send → Customer accept → Order (လက်ရှိ flow အတိုင်း)
+
+> Manual line တွေမှာ `product_id = null` ဖြစ်ပြီး order item မှာလည်း
+> `product_id = null` အတိုင်း ဆက်သွားတယ်။
+
+---
+
 ### ၃.၂ Admin က queue မှာ လက်ခံတယ်
 
 Admin က အောက်ပါအရာတွေ လုပ်နိုင်တယ်:

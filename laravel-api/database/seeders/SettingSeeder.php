@@ -104,6 +104,15 @@ class SettingSeeder extends Seeder
             'is_public' => false,
         ],
         [
+            'key' => 'invoice_number_prefix',
+            'value' => 'INV',
+            'value_type' => 'string',
+            'group_name' => 'order',
+            'label' => 'Invoice Number Prefix',
+            'description' => 'Prefix used when generating order invoice numbers.',
+            'is_public' => false,
+        ],
+        [
             'key' => 'default_delivery_fee',
             'value' => '0',
             'value_type' => 'integer',

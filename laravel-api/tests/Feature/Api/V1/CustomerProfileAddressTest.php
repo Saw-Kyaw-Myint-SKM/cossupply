@@ -6,6 +6,7 @@ use App\Models\Admin;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class CustomerProfileAddressTest extends TestCase
@@ -48,6 +49,11 @@ class CustomerProfileAddressTest extends TestCase
 
         $this->getJson('/api/v1/customer/profile')->assertUnauthorized();
         $this->putJson('/api/v1/customer/profile', ['name' => 'X'])->assertUnauthorized();
+        $this->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertUnauthorized();
         $this->getJson('/api/v1/customer/addresses')->assertUnauthorized();
         $this->postJson('/api/v1/customer/addresses', $this->addressPayload())->assertUnauthorized();
         $this->getJson("/api/v1/customer/addresses/{$id}")->assertUnauthorized();
@@ -63,6 +69,11 @@ class CustomerProfileAddressTest extends TestCase
 
         $this->withToken($token)->getJson('/api/v1/customer/profile')->assertForbidden();
         $this->withToken($token)->putJson('/api/v1/customer/profile', ['name' => 'X'])->assertForbidden();
+        $this->withToken($token)->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertForbidden();
         $this->withToken($token)->getJson('/api/v1/customer/addresses')->assertForbidden();
         $this->withToken($token)->postJson('/api/v1/customer/addresses', $this->addressPayload())->assertForbidden();
         $this->withToken($token)->getJson("/api/v1/customer/addresses/{$id}")->assertForbidden();
@@ -139,6 +150,83 @@ class CustomerProfileAddressTest extends TestCase
         // Re-submitting the customer's own email stays valid.
         $this->withToken($token)->putJson('/api/v1/customer/profile', ['name' => 'Name', 'email' => 'mine@example.com'])
             ->assertOk();
+    }
+
+    public function test_customer_can_change_password_with_the_current_password(): void
+    {
+        [$customer, $token] = $this->authenticate();
+
+        $response = $this->withToken($token)->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-secret-password',
+            'password_confirmation' => 'new-secret-password',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message', 'Password updated successfully.');
+
+        $customer->refresh();
+        $this->assertTrue(Hash::check('new-secret-password', $customer->password));
+
+        // The new password works for a fresh login.
+        $this->postJson('/api/v1/auth/login', [
+            'email' => $customer->email,
+            'password' => 'new-secret-password',
+        ])->assertOk()->assertJsonPath('success', true);
+    }
+
+    public function test_password_change_requires_the_correct_current_password(): void
+    {
+        [$customer, $token] = $this->authenticate();
+
+        $this->withToken($token)->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'wrong-password',
+            'password' => 'new-secret-password',
+            'password_confirmation' => 'new-secret-password',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password']);
+
+        $customer->refresh();
+        $this->assertTrue(Hash::check('password', $customer->password));
+    }
+
+    public function test_password_change_requires_confirmation_and_a_strong_password(): void
+    {
+        [$customer, $token] = $this->authenticate();
+
+        $this->withToken($token)->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-secret-password',
+            'password_confirmation' => 'different-password',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
+
+        $this->withToken($token)->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'password',
+            'password' => 'short',
+            'password_confirmation' => 'short',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
+
+        $customer->refresh();
+        $this->assertTrue(Hash::check('password', $customer->password));
+    }
+
+    public function test_password_change_revokes_other_session_tokens(): void
+    {
+        [$customer, $token] = $this->authenticate();
+        $other = $customer->createToken('other-device', ['customer'])->accessToken;
+        $currentId = $customer->tokens()->where('name', 'customer-token')->value('id');
+
+        $this->withToken($token)->putJson('/api/v1/customer/profile/password', [
+            'current_password' => 'password',
+            'password' => 'new-secret-password',
+            'password_confirmation' => 'new-secret-password',
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $other->id]);
+        $this->assertDatabaseHas('personal_access_tokens', ['id' => $currentId]);
     }
 
     public function test_first_address_is_automatically_the_default(): void

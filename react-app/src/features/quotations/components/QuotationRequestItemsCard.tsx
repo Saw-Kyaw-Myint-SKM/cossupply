@@ -3,8 +3,10 @@
  *
  * The request snapshot is immutable, so this card always reflects what the
  * customer asked for even after a final quotation version is issued. Display
- * prices are indicative; the version card carries the confirmed prices.
+ * prices are indicative; the `footer` slot carries the confirmed version
+ * summary (version, total, pills, CTA) inside the same card.
  */
+import type { ReactNode } from 'react';
 import { FALLBACK_THUMB } from '../../../components/catalog-ui/CatalogUi';
 import { useI18n } from '../../../lib/i18n-context';
 import { StockStatusBadge } from '../../products/components/ProductUi';
@@ -22,8 +24,11 @@ function ItemSupplier({ item }: { item: QuotationRequestItem }) {
 
 export default function QuotationRequestItemsCard({
   items,
+  footer,
 }: {
   items: QuotationRequestItem[];
+  /** Optional trailing block rendered inside the card, below the price note. */
+  footer?: ReactNode;
 }) {
   const { t } = useI18n();
   const count = items.length;
@@ -186,6 +191,8 @@ export default function QuotationRequestItemsCard({
       <p className={`border-t border-rule px-4 py-3 sm:px-6 ${fieldLabelClass}`}>
         {t('displayPriceOnly')}
       </p>
+
+      {footer}
     </section>
   );
 }

@@ -241,6 +241,9 @@ export const smallButtonClass =
 /**
  * Danger action button — clear warning, but not alarming.
  */
+export const dangerButtonClass =
+  'inline-flex items-center justify-center rounded-lg border border-error/30 bg-plate px-4 py-1.5 text-sm font-semibold text-error shadow-sm hover:border-error/50 hover:bg-error-soft active:scale-[.99] focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-2 motion-safe:transition-all disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
+
 export const dangerSmallButtonClass =
   'inline-flex items-center justify-center gap-1 rounded-lg border border-error-soft bg-plate px-2.5 py-0.5 text-xs font-semibold text-error shadow-sm hover:bg-error-soft active:scale-[.99] focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-1 motion-safe:transition-all disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
 

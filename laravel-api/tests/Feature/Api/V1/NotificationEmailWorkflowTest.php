@@ -232,6 +232,57 @@ class NotificationEmailWorkflowTest extends TestCase
         $this->assertFalse($adminNotification->refresh()->is_read);
     }
 
+    public function test_notification_delete_is_scoped_to_the_authenticated_recipient(): void
+    {
+        [$customer, $token] = $this->authenticateCustomer();
+        $otherCustomer = Customer::factory()->create();
+
+        $mine = InAppNotification::factory()->forCustomer($customer)->create();
+        $foreign = InAppNotification::factory()->forCustomer($otherCustomer)->create();
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/notifications/{$foreign->id}")
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('notifications', ['id' => $foreign->id]);
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/notifications/{$mine->id}")
+            ->assertOk()
+            ->assertJsonPath('data.deleted_id', $mine->id)
+            ->assertJsonPath('data.unread_count', 0);
+
+        $this->assertDatabaseMissing('notifications', ['id' => $mine->id]);
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/notifications/{$mine->id}")
+            ->assertNotFound();
+    }
+
+    public function test_notification_bulk_delete_only_removes_the_recipients_rows(): void
+    {
+        [$customer, $token] = $this->authenticateCustomer();
+        $otherCustomer = Customer::factory()->create();
+
+        $first = InAppNotification::factory()->forCustomer($customer)->create();
+        $second = InAppNotification::factory()->forCustomer($customer)->read()->create();
+        $foreign = InAppNotification::factory()->forCustomer($otherCustomer)->create();
+
+        $this->withToken($token)
+            ->deleteJson("/api/v1/notifications?ids[]={$first->id}&ids[]={$second->id}&ids[]={$foreign->id}")
+            ->assertOk()
+            ->assertJsonPath('data.deleted', 2)
+            ->assertJsonPath('data.unread_count', 0);
+
+        $this->assertDatabaseMissing('notifications', ['id' => $first->id]);
+        $this->assertDatabaseMissing('notifications', ['id' => $second->id]);
+        $this->assertDatabaseHas('notifications', ['id' => $foreign->id]);
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/notifications')
+            ->assertUnprocessable();
+    }
+
     public function test_admin_notification_endpoint_uses_the_admin_recipient_only(): void
     {
         [$admin, $token] = $this->authenticateAdmin();
@@ -294,6 +345,14 @@ class NotificationEmailWorkflowTest extends TestCase
             $admin,
             NotificationType::ADMIN_NEW_QUOTATION_REQUEST,
         ));
+
+        $this->assertDatabaseHas('email_logs', [
+            'related_type' => QuotationRequest::class,
+            'related_id' => $requestId,
+            'email_type' => EmailType::ADMIN_ALERT->value,
+            'recipient_email' => $admin->email,
+            'status' => 'SENT',
+        ]);
     }
 
     public function test_sending_a_quotation_creates_an_app_notification_and_a_sent_email_log(): void
@@ -367,6 +426,15 @@ class NotificationEmailWorkflowTest extends TestCase
             $admin,
             NotificationType::ADMIN_SUPPLIER_CONFIRMATION_REQUIRED,
         ));
+
+        $order = Order::query()->firstOrFail();
+        $this->assertDatabaseHas('email_logs', [
+            'related_type' => Order::class,
+            'related_id' => $order->id,
+            'email_type' => EmailType::ADMIN_ALERT->value,
+            'recipient_email' => $admin->email,
+            'status' => 'SENT',
+        ]);
     }
 
     public function test_rejecting_a_quotation_notifies_both_sides(): void
@@ -416,6 +484,14 @@ class NotificationEmailWorkflowTest extends TestCase
 
         $this->assertNotNull($notification);
         $this->assertStringContainsString('Please deliver one day later.', $notification->message);
+
+        $this->assertDatabaseHas('email_logs', [
+            'related_type' => Quotation::class,
+            'related_id' => $quotation->id,
+            'email_type' => EmailType::ADMIN_ALERT->value,
+            'recipient_email' => $admin->email,
+            'status' => 'SENT',
+        ]);
     }
 
     public function test_supplier_confirmation_notifies_the_customer_and_logs_the_email(): void
@@ -670,6 +746,25 @@ class NotificationEmailWorkflowTest extends TestCase
 
         $this->withToken($token)
             ->postJson("/api/v1/admin/email-logs/{$log->id}/resend")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email_log']);
+
+        $adminAlert = EmailLog::factory()->failed()->create([
+            'related_type' => Order::class,
+            'related_id' => $order->id,
+            'email_type' => EmailType::ADMIN_ALERT->value,
+        ]);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/admin/email-logs?status=FAILED')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $adminAlert->id,
+                'resendable' => false,
+            ]);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/admin/email-logs/{$adminAlert->id}/resend")
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['email_log']);
     }

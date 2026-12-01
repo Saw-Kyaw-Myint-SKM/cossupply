@@ -70,6 +70,14 @@ class Customer extends Authenticatable
     }
 
     /**
+     * Saved delivery addresses (used to prefill an admin-compiled request).
+     */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(CustomerAddress::class);
+    }
+
+    /**
      * Quotation requests submitted by this customer.
      */
     public function quotationRequests(): HasMany

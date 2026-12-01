@@ -4,19 +4,20 @@
  * The customer-side half of LogicFlow §5. Contact fields prefill from the
  * customer profile but are editable — whatever is in them at submit time is
  * what gets snapshotted. Delivery chooses between a saved address book entry
- * and manual entry (which can opt into the address book), the item summary is
- * derived from the browser cart, and the POST happens through
+ * and manual entry (which can opt into the address book). The item summary is
+ * the browser cart plus any free-text manual lines the customer adds for
+ * items that are not in the catalog, and the POST happens through
  * `submitQuotationRequest` so the cart is cleared strictly on success.
  *
  * Every required state from the Definition of Done is handled: profile /
- * address loading (with retry), empty cart, local + server field errors,
- * and 401/403 permission problems that send the buyer to `/login`.
+ * address loading (with retry), an empty cart with manual entry, local +
+ * server field errors, and 401/403 permission problems that send the buyer to
+ * `/login`.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Alert,
-  EmptyState,
   FALLBACK_THUMB,
   Field,
   LoadingPanel,
@@ -27,6 +28,7 @@ import {
   joinIds,
   primaryButtonClass,
   secondaryButtonClass,
+  smallButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
 import { getCustomerProfile } from '../../customer/api/profileApi';
@@ -42,11 +44,13 @@ import { lineKey, needsSupplierConfirmation } from '../../../lib/cart-storage';
 import type { QuotationRequest } from '../api/quotationsApi';
 import {
   buildQuotationRequestPayload,
+  emptyManualQuotationItem,
   prefillManualFromAddress,
   splitServerErrors,
   todayISODate,
   type AddressMode,
   type ManualAddressState,
+  type ManualQuotationItemState,
   type QuotationContactState,
 } from '../lib/quotationForm';
 import { submitQuotationRequest } from '../lib/submitQuotationRequest';
@@ -100,6 +104,7 @@ export default function QuotationRequestFormPage() {
   const [saveToAddressBook, setSaveToAddressBook] = useState(false);
   const [requiredDeliveryDate, setRequiredDeliveryDate] = useState('');
   const [customerNote, setCustomerNote] = useState('');
+  const [manualItems, setManualItems] = useState<ManualQuotationItemState[]>([]);
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
@@ -184,6 +189,23 @@ export default function QuotationRequestFormPage() {
   const errorFor = (key: string): string[] | null =>
     formErrors[key] ?? addressFieldErrors[key] ?? null;
 
+  const addManualItem = () => {
+    setManualItems((current) => [...current, emptyManualQuotationItem()]);
+  };
+
+  const updateManualItem = (
+    key: string,
+    patch: Partial<ManualQuotationItemState>,
+  ) => {
+    setManualItems((current) =>
+      current.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+    );
+  };
+
+  const removeManualItem = (key: string) => {
+    setManualItems((current) => current.filter((item) => item.key !== key));
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -199,6 +221,7 @@ export default function QuotationRequestFormPage() {
       manual,
       addresses: addresses ?? [],
       items,
+      manualItems,
       requiredDeliveryDate,
       customerNote,
       t,
@@ -254,23 +277,6 @@ export default function QuotationRequestFormPage() {
 
   if (submitted) {
     return <SubmittedView quotation={submitted} t={t} />;
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title={t('requestQuotationTitle')} />
-        <EmptyState
-          title={t('emptyOrderList')}
-          hint={t('emptyOrderListRequestHint')}
-        />
-        <div className="text-center">
-          <Link to="/products" className={`${primaryButtonClass} inline-block`}>
-            {t('browseProducts')}
-          </Link>
-        </div>
-      </div>
-    );
   }
 
   if (loadError && (loadError.needsLogin || addresses === null)) {
@@ -346,14 +352,18 @@ export default function QuotationRequestFormPage() {
       <section className="space-y-3" aria-label={t('orderListSummary')}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-semibold text-ink">{t('orderListSummary')}</h2>
-          <p className="text-xs text-gray-500">
-            {t('orderListSummaryCount', {
-              units: itemCount,
-              unitLabel: t(itemCount === 1 ? 'unit' : 'units'),
-              lines: items.length,
-              lineLabel: t(items.length === 1 ? 'line' : 'lines'),
-            })}
-          </p>
+          {items.length + manualItems.length > 0 ? (
+            <p className="text-xs text-gray-500">
+              {t('orderListSummaryCount', {
+                units: itemCount,
+                unitLabel: t(itemCount === 1 ? 'unit' : 'units'),
+                lines: items.length + manualItems.length,
+                lineLabel: t(
+                  items.length + manualItems.length === 1 ? 'line' : 'lines',
+                ),
+              })}
+            </p>
+          ) : null}
         </div>
 
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -418,6 +428,104 @@ export default function QuotationRequestFormPage() {
             );
           })}
         </ul>
+
+        <div className="rounded-xl border border-rule bg-plate p-4 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">{t('manualItemTitle')}</h3>
+              <p className="mt-1 text-xs text-gray-500">{t('manualItemHint')}</p>
+            </div>
+            <button type="button" onClick={addManualItem} className={secondaryButtonClass}>
+              + {t('addManualItem')}
+            </button>
+          </div>
+
+          {items.length === 0 && manualItems.length === 0 ? (
+            <p className="mt-3 rounded-md bg-paper px-3 py-2 text-xs text-gray-600">
+              {t('manualItemRequired')}
+            </p>
+          ) : null}
+
+          {manualItems.length > 0 ? (
+            <ul className="mt-3 space-y-2">
+              {manualItems.map((item, index) => {
+                const lineIndex = items.length + index;
+                const nameError = itemErrors.find(
+                  (error) => error.key === `items.${lineIndex}.product_name`,
+                );
+                const quantityError = itemErrors.find(
+                  (error) => error.key === `items.${lineIndex}.quantity`,
+                );
+
+                return (
+                  <li
+                    key={item.key}
+                    className="grid gap-2 rounded-lg border border-rule bg-white p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_110px_auto]"
+                  >
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700">
+                        {t('manualItemName')}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={255}
+                        value={item.product_name}
+                        onChange={(event) =>
+                          updateManualItem(item.key, { product_name: event.target.value })
+                        }
+                        className={`${inputClass(Boolean(nameError))} mt-1`}
+                        placeholder={t('manualItemNamePlaceholder')}
+                      />
+                      {nameError ? (
+                        <p className="mt-1 text-xs text-red-600">{nameError.message}</p>
+                      ) : null}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700">
+                        {t('manualItemUnit')}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={50}
+                        value={item.unit}
+                        onChange={(event) =>
+                          updateManualItem(item.key, { unit: event.target.value })
+                        }
+                        className={`${inputClass(false)} mt-1`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700">
+                        {t('quantity')}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={item.quantity}
+                        onChange={(event) =>
+                          updateManualItem(item.key, { quantity: event.target.value })
+                        }
+                        className={`${inputClass(Boolean(quantityError))} mt-1`}
+                      />
+                      {quantityError ? (
+                        <p className="mt-1 text-xs text-red-600">{quantityError.message}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        type="button"
+                        onClick={() => removeManualItem(item.key)}
+                        className={`${smallButtonClass} text-red-700`}
+                      >
+                        {t('removeManualItem')}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
 
         <div className="rounded-xl border border-rule bg-plate shadow-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-3 px-4 py-3">
@@ -756,9 +864,13 @@ function itemErrorsFallbackMessage(
   fallback: string,
   t: Translator,
 ): string {
-  return built.itemErrors.length > 0
-    ? t('quantitiesNeedAttention')
-    : fallback;
+  if (built.itemErrors.length === 0) return fallback;
+
+  const hasNameIssue = built.itemErrors.some(
+    (error) => error.key === 'items' || error.key.endsWith('.product_name'),
+  );
+
+  return hasNameIssue ? t('correctHighlighted') : t('quantitiesNeedAttention');
 }
 
 /** Post-submit success state (LogicFlow §5: show the quotation number). */

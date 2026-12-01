@@ -52,7 +52,12 @@ export interface OrderItem {
   supplier_id: number | null;
   product_name_snapshot: string;
   sku_snapshot: string | null;
+  /** Unit snapshot copied from the quotation line ("pcs", "box", …). */
+  unit_snapshot?: string | null;
   specification_snapshot: string | null;
+  /** Product photo path and absolute URL; present when the product is loaded. */
+  photo?: string | null;
+  photo_url?: string | null;
   quantity: number;
   unit_price: number;
   discount: number;
@@ -96,6 +101,21 @@ export interface OrderCashPayment {
   status: PaymentStatus;
   /** True once the private COD receipt can be downloaded. */
   receipt_available: boolean;
+}
+
+/** The invoice issued when the supplier confirmed the order. */
+export type InvoiceStatus = 'ISSUED' | 'VOID';
+
+export interface OrderInvoice {
+  id: number;
+  invoice_number: string;
+  status: InvoiceStatus;
+  issued_at: string | null;
+  voided_at: string | null;
+  total_amount: number;
+  currency: string;
+  /** True while the private PDF can be downloaded (issued or voided). */
+  download_available: boolean;
 }
 
 /** One append-only order status change. */
@@ -158,6 +178,7 @@ export interface OrderDetail extends OrderSummary {
   items: OrderItem[];
   delivery: OrderDelivery | null;
   cash_payment: OrderCashPayment | null;
+  invoice: OrderInvoice | null;
   status_histories: OrderStatusHistory[];
   quotation: {
     id: number;
@@ -206,4 +227,14 @@ export async function downloadOrderReceipt(
   id: number,
 ): Promise<ApiResponse<DownloadedFile>> {
   return downloadAuthorizedFile(`/customer/orders/${id}/receipt/download`, `receipt-${id}.pdf`);
+}
+
+/**
+ * Download the private invoice for an owned order. The server checks
+ * ownership again, so a foreign id answers 404.
+ */
+export async function downloadOrderInvoice(
+  id: number,
+): Promise<ApiResponse<DownloadedFile>> {
+  return downloadAuthorizedFile(`/customer/orders/${id}/invoice/download`, `invoice-${id}.pdf`);
 }

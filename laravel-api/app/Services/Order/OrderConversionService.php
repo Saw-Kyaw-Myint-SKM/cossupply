@@ -116,6 +116,7 @@ class OrderConversionService
                 'supplier_id' => $item->supplier_id,
                 'product_name_snapshot' => $item->product_name_snapshot,
                 'sku_snapshot' => $item->sku_snapshot,
+                'unit_snapshot' => $item->unit_snapshot,
                 'specification_snapshot' => $item->specification_snapshot,
                 'quantity' => $item->quantity,
                 'unit_price' => $item->unit_price,

@@ -358,12 +358,12 @@ FILESYSTEM_DISK=local
 QUEUE_CONNECTION=sync
 
 MAIL_MAILER=smtp
-MAIL_HOST=<smtp_host>
-MAIL_PORT=587
+MAIL_HOST=cosupplymm.com
+MAIL_PORT=465
 MAIL_SCHEME=null
-MAIL_USERNAME=<smtp_user>
-MAIL_PASSWORD=<smtp_password>
-MAIL_FROM_ADDRESS=no-reply@cosupplymm.com
+MAIL_USERNAME=info@cosupplymm.com
+MAIL_PASSWORD=<mailbox_password>
+MAIL_FROM_ADDRESS=info@cosupplymm.com
 MAIL_FROM_NAME="CoSupply"
 ```
 
@@ -376,6 +376,12 @@ Rules:
   = 7 days). `0` disables expiry; keep a finite value on public sites.
 - `SESSION_DOMAIN=null` prevents a `.cosupplymm.com` cookie from being shared
   across the API and SPA.
+- `MAIL_USERNAME` and `MAIL_FROM_ADDRESS` must be the same mailbox
+  (`info@cosupplymm.com`). A different sender is rejected by cPanel with
+  `550 Sender address rejected`, and the API pins `From`/`Reply-To` to the
+  configured mailbox.
+- With `MAIL_PORT=465` and `MAIL_SCHEME=null`, Laravel selects implicit TLS
+  (`smtps`) automatically. Use port `587` with `MAIL_SCHEME=null` for STARTTLS.
 
 ---
 
@@ -823,7 +829,7 @@ tar -czf "backups/storage-$(date +%F_%H%M).tar.gz" storage/app
 ```
 
 - Include `storage/app/public` (catalog images) and `storage/app/private`
-  (receipts, quotation PDFs, attachments).
+  (receipts, invoices, quotation PDFs, attachments).
 - Keep at least 7 daily and 4 weekly copies, with one copy off the account.
 - Store `.env` in a password manager — it is required to restore.
 - Test a restore into staging at least once.

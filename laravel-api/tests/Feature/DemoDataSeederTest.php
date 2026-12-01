@@ -56,6 +56,7 @@ class DemoDataSeederTest extends TestCase
         'order_items',
         'deliveries',
         'cash_payments',
+        'order_invoices',
         'order_status_histories',
         'notifications',
         'email_logs',

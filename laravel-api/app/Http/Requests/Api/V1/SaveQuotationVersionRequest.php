@@ -28,11 +28,14 @@ class SaveQuotationVersionRequest extends FormRequest
         return [
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => [
-                'required',
+                'nullable',
                 'integer',
-                'distinct',
                 Rule::exists('products', 'id'),
             ],
+            'items.*.product_name' => ['nullable', 'string', 'max:255'],
+            'items.*.unit' => ['nullable', 'string', 'max:50'],
+            'items.*.sku' => ['nullable', 'string', 'max:100'],
+            'items.*.supplier_id' => ['nullable', 'integer', Rule::exists('suppliers', 'id')],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.unit_price' => ['required', 'integer', 'min:0'],
             'items.*.discount' => ['nullable', 'integer', 'min:0'],
@@ -64,9 +67,37 @@ class SaveQuotationVersionRequest extends FormRequest
                     return;
                 }
 
+                $seenProducts = [];
+
                 foreach ($items as $index => $item) {
                     if (! is_array($item)) {
                         continue;
+                    }
+
+                    $productKey = "items.{$index}.product_id";
+                    $nameKey = "items.{$index}.product_name";
+
+                    $productId = isset($item['product_id']) && $item['product_id'] !== null
+                        ? (int) $item['product_id']
+                        : null;
+                    $name = trim((string) ($item['product_name'] ?? ''));
+
+                    if ($productId === null && $name === '') {
+                        $validator->errors()->add(
+                            $productKey,
+                            'Choose a catalog product or enter a manual product name.',
+                        );
+                    }
+
+                    if ($productId !== null) {
+                        if (in_array($productId, $seenProducts, true)) {
+                            $validator->errors()->add(
+                                $productKey,
+                                'The same product appears more than once in the quotation.',
+                            );
+                        }
+
+                        $seenProducts[] = $productId;
                     }
 
                     $discountKey = "items.{$index}.discount";

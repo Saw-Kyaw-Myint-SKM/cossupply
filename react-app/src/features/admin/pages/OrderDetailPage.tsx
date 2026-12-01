@@ -6,75 +6,103 @@
  * recorded with a mandatory note, and any order in a cancellable status can
  * be cancelled with a reason. Every mutation returns the refreshed order so
  * the snapshot, status trail and actions stay canonical.
+ *
+ * The page is deliberately short: one order card (facts, actions, history),
+ * one items-and-suppliers card, then delivery and payment side by side.
+ * Anything that used to repeat — the delivery address, the cash amounts, the
+ * item lines, the quotation reference — now appears once.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  FiAlertTriangle,
   FiArrowLeft,
-  FiCheck,
+  FiArrowRight,
   FiClock,
-  FiCreditCard,
-  FiFileText,
   FiMail,
   FiMessageCircle,
+  FiPackage,
   FiPhone,
-  FiTruck,
-  FiXCircle,
+  FiShield,
 } from 'react-icons/fi';
 import {
   Alert,
   LoadingPanel,
-  PageHeader,
   StatusBadge,
   describeLoadError,
-  describeRequestError,
-  formatStatusLabel,
   linkClass,
   primaryButtonClass,
   secondaryButtonClass,
-  textareaClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
 import { formatMMK } from '../../../lib/money';
-import {
-  cancelOrder,
-  confirmSupplier,
-  getAdminOrder,
-} from '../api/orderAdminApi';
+import { getAdminOrder } from '../api/orderAdminApi';
 import OrderFulfilmentPanel from '../components/OrderFulfilmentPanel';
+import OrderNextActions from '../components/OrderNextActions';
+import OrderStatusHistory from '../components/OrderStatusHistory';
+import { OrderPanel, PanelNote } from '../components/OrderPanel';
 import type {
   OrderDetail,
   OrderItem,
   OrderSupplierGroup,
 } from '../../orders/api/ordersApi';
 import {
-  canCancelOrder,
   formatOrderDate,
   formatOrderDateTime,
-  orderStatusHint,
   paymentMethodLabel,
 } from '../../orders/lib/orderDisplay';
 
-type Panel = 'confirm' | 'unavailable' | 'cancel' | null;
+const LABEL = 'text-xs font-medium text-muted';
 
-function ItemRow({ item }: { item: OrderItem }) {
+/**
+ * Sticky only while the aside fits under the admin header.
+ *
+ * A sticky column taller than the viewport cannot be pinned without either a
+ * second scrollbar or a cut-off bottom, so it falls back to normal flow and
+ * the single page scroll takes over.
+ */
+function useStickyWhenItFits(offset = 112, enabled = true) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [fits, setFits] = useState(false);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !enabled) return;
+
+    const measure = () => setFits(element.offsetHeight + offset <= window.innerHeight);
+    measure();
+
+    window.addEventListener('resize', measure);
+
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', measure);
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [offset, enabled]);
+
+  return { ref, fits };
+}
+
+function InfoRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
   return (
-    <li className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-ink">{item.product_name_snapshot}</p>
-        <p className="text-xs text-gray-500">
-          {item.sku_snapshot ? `${item.sku_snapshot} · ` : ''}
-          {item.quantity} × {formatMMK(item.unit_price)} MMK
-        </p>
-        {item.specification_snapshot ? (
-          <p className="mt-0.5 text-xs text-gray-600">{item.specification_snapshot}</p>
-        ) : null}
-      </div>
-      <p className="flex-none font-mono text-sm tabular-nums text-ink">
-        {formatMMK(item.line_total)} MMK
-      </p>
-    </li>
+    <div className="flex items-baseline justify-between gap-6">
+      <dt className="text-muted">{label}</dt>
+      <dd className={`text-right text-ink ${mono ? 'font-mono tabular-nums' : ''}`}>{value}</dd>
+    </div>
   );
 }
 
@@ -90,70 +118,137 @@ function ContactLink({
   return (
     <a
       href={href}
-      className="inline-flex items-center gap-1.5 rounded text-sm font-medium text-ink hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+      className="inline-flex max-w-full items-center gap-1 rounded text-primary hover:text-primary-hover hover:underline focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
     >
-      <span aria-hidden="true" className="text-gray-400">
+      <span aria-hidden="true" className="flex-none opacity-70">
         {icon}
       </span>
-      {children}
+      <span className="truncate">{children}</span>
     </a>
   );
 }
 
-function SupplierCard({ group }: { group: OrderSupplierGroup }) {
+function ItemLine({ item }: { item: OrderItem }) {
+  return (
+    <li className="flex items-start gap-3 px-4 py-2.5">
+      <span className="h-11 w-11 flex-none overflow-hidden rounded-lg bg-paper ring-1 ring-inset ring-line/60">
+        {item.photo_url ? (
+          <img
+            src={item.photo_url}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex h-full w-full items-center justify-center text-subtle"
+          >
+            <FiPackage className="h-4 w-4" />
+          </span>
+        )}
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <p className="text-sm leading-snug text-ink">{item.product_name_snapshot}</p>
+        <p className="mt-0.5 text-xs text-muted">
+          {item.sku_snapshot ? (
+            <>
+              <span className="font-mono">{item.sku_snapshot}</span>
+              <span aria-hidden="true" className="mx-1.5 text-line">
+                ·
+              </span>
+            </>
+          ) : null}
+          {item.quantity} × {formatMMK(item.unit_price)} MMK
+        </p>
+        {item.specification_snapshot ? (
+          <p className="mt-0.5 line-clamp-1 text-xs leading-relaxed text-subtle">
+            {item.specification_snapshot}
+          </p>
+        ) : null}
+      </div>
+
+      <p className="flex-none font-mono text-sm tabular-nums text-ink">
+        {formatMMK(item.line_total)} MMK
+      </p>
+    </li>
+  );
+}
+
+function SupplierBlock({ group }: { group: OrderSupplierGroup }) {
   const { supplier } = group;
   const phone = supplier.viber_phone ?? supplier.phone;
+  const initial = (supplier.shop_name ?? 'S').charAt(0).toUpperCase();
+  const groupTotal = group.items.reduce((sum, item) => sum + item.line_total, 0);
 
   return (
-    <li className="px-4 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-ink">{supplier.shop_name ?? 'Supplier'}</p>
-          {supplier.contact_person ? (
-            <p className="text-xs text-gray-600">{supplier.contact_person}</p>
+    <section
+      aria-label={`Supplier ${supplier.shop_name ?? ''}`.trim()}
+      className="overflow-hidden rounded-xl border border-line/60 bg-plate"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line/50 bg-paper/60 px-4 py-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-sky-50 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200/70"
+          >
+            {initial}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold leading-snug text-ink">
+              {supplier.shop_name ?? 'Supplier'}
+            </p>
+            <p className="text-xs text-muted">
+              {supplier.contact_person ?? 'No contact person'}
+              {supplier.delivery_time ? ` · Lead time ${supplier.delivery_time}` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          {supplier.viber_phone ? (
+            <ContactLink
+              href={`viber://chat?number=${encodeURIComponent(supplier.viber_phone)}`}
+              icon={<FiMessageCircle className="h-3.5 w-3.5" />}
+            >
+              Viber {supplier.viber_phone}
+            </ContactLink>
+          ) : null}
+          {phone ? (
+            <ContactLink href={`tel:${phone}`} icon={<FiPhone className="h-3.5 w-3.5" />}>
+              {phone}
+            </ContactLink>
+          ) : null}
+          {supplier.email ? (
+            <ContactLink href={`mailto:${supplier.email}`} icon={<FiMail className="h-3.5 w-3.5" />}>
+              {supplier.email}
+            </ContactLink>
           ) : null}
         </div>
-        {supplier.delivery_time ? (
-          <p className="text-xs text-gray-500">Lead time: {supplier.delivery_time}</p>
-        ) : null}
-      </div>
+      </header>
 
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
-        {supplier.viber_phone ? (
-          <ContactLink href={`viber://chat?number=${encodeURIComponent(supplier.viber_phone)}`} icon={<FiMessageCircle />}>
-            Viber {supplier.viber_phone}
-          </ContactLink>
-        ) : null}
-        {phone ? (
-          <ContactLink href={`tel:${phone}`} icon={<FiPhone />}>
-            {phone}
-          </ContactLink>
-        ) : null}
-        {supplier.email ? (
-          <ContactLink href={`mailto:${supplier.email}`} icon={<FiMail />}>
-            {supplier.email}
-          </ContactLink>
-        ) : null}
-      </div>
-
-      {supplier.warranty_policy ? (
-        <p className="mt-2 text-xs text-gray-600">Warranty: {supplier.warranty_policy}</p>
-      ) : null}
-
-      <ul className="mt-3 space-y-1 text-sm text-gray-700">
+      <ul className="divide-y divide-line/40">
         {group.items.map((item) => (
-          <li key={item.id} className="flex justify-between gap-4">
-            <span className="min-w-0">
-              {item.product_name_snapshot}
-              {item.specification_snapshot ? (
-                <span className="text-xs text-gray-500"> · {item.specification_snapshot}</span>
-              ) : null}
-            </span>
-            <span className="flex-none tabular-nums text-gray-500">× {item.quantity}</span>
-          </li>
+          <ItemLine key={item.id} item={item} />
         ))}
       </ul>
-    </li>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/50 bg-paper/30 px-4 py-2 text-xs text-muted">
+        {supplier.warranty_policy ? (
+          <span className="flex min-w-0 items-start gap-1.5">
+            <FiShield aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-none text-subtle" />
+            <span className="truncate">{supplier.warranty_policy}</span>
+          </span>
+        ) : (
+          <span />
+        )}
+        <span className="flex-none font-mono tabular-nums">
+          {group.items.length} {group.items.length === 1 ? 'line' : 'lines'} ·{' '}
+          {formatMMK(groupTotal)} MMK
+        </span>
+      </div>
+    </section>
   );
 }
 
@@ -166,11 +261,10 @@ export default function OrderDetailPage() {
   const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
-  const [panel, setPanel] = useState<Panel>(null);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const aside = useStickyWhenItFits(112, order !== null);
 
   useEffect(() => {
     let cancelled = false;
@@ -205,76 +299,13 @@ export default function OrderDetailPage() {
     };
   }, [id, reloadToken]);
 
-  const openPanel = (next: Exclude<Panel, null>) => {
-    setPanel(next);
-    setNote('');
-    setActionError(null);
-    setNotice(null);
-  };
-
-  const closePanel = () => {
-    setPanel(null);
-    setNote('');
-    setActionError(null);
-  };
-
-  const runAction = async () => {
-    if (!order) return;
-
-    const trimmed = note.trim();
-
-    if (panel === 'unavailable' && trimmed.length < 3) {
-      setActionError('Add a short note explaining why the supplier cannot fulfil this order.');
-      return;
-    }
-
-    if (panel === 'cancel' && trimmed.length < 3) {
-      setActionError('Add a reason for cancelling this order.');
-      return;
-    }
-
-    setBusy(true);
-    setActionError(null);
-    setNotice(null);
-
-    const response =
-      panel === 'confirm'
-        ? await confirmSupplier(order.id, 'CONFIRMED', trimmed)
-        : panel === 'unavailable'
-          ? await confirmSupplier(order.id, 'UNAVAILABLE', trimmed)
-          : await cancelOrder(order.id, trimmed);
-
-    if (response.success && response.data) {
-      setOrder(response.data.order);
-      setNotice(
-        panel === 'confirm'
-          ? 'Supplier confirmed. The order moved to PREPARING.'
-          : panel === 'unavailable'
-            ? 'Supplier marked unavailable. The order is closed for confirmation.'
-            : 'Order cancelled.',
-      );
-      setPanel(null);
-      setNote('');
-    } else {
-      setActionError(
-        describeRequestError(
-          response,
-          panel === 'confirm'
-            ? 'Could not record the supplier confirmation.'
-            : panel === 'unavailable'
-              ? 'Could not mark the supplier unavailable.'
-              : 'Could not cancel this order.',
-        ),
-      );
-    }
-
-    setBusy(false);
-  };
-
   if (isLoading && order === null) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Order detail" />
+        <Link to="/admin/orders" className={linkClass}>
+          <FiArrowLeft aria-hidden="true" className="h-4 w-4" />
+          Orders
+        </Link>
         <LoadingPanel label="Loading order…" />
       </div>
     );
@@ -283,7 +314,10 @@ export default function OrderDetailPage() {
   if (loadError && order === null) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Order detail" />
+        <Link to="/admin/orders" className={linkClass}>
+          <FiArrowLeft aria-hidden="true" className="h-4 w-4" />
+          Orders
+        </Link>
         <Alert tone="error">
           <div>
             <p className="font-semibold">This order is unavailable</p>
@@ -313,10 +347,8 @@ export default function OrderDetailPage() {
 
   if (order === null) return null;
 
-  const awaitingSupplier = order.order_status === 'SUPPLIER_CONFIRMATION_REQUIRED';
-  const cancellable = canCancelOrder(order.order_status);
-  const payment = order.cash_payment;
   const delivery = order.delivery;
+  const unitCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
     <div className="space-y-6">
@@ -325,14 +357,106 @@ export default function OrderDetailPage() {
         Orders
       </Link>
 
-      <PageHeader
-        title={`Order ${order.order_number}`}
-        description={`Placed ${formatOrderDateTime(order.created_at)} · ${formatMMK(order.total_amount)} MMK`}
-        action={<StatusBadge status={order.order_status} />}
-      />
+      <section
+        aria-label="Order summary"
+        className="overflow-hidden rounded-2xl border border-line/60 bg-plate shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-22px_rgba(15,23,42,0.22)]"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-5 px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className={LABEL}>Order</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-[22px]">
+                {order.order_number}
+              </h1>
+              <StatusBadge status={order.order_status} />
+            </div>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+              <span>Placed {formatOrderDateTime(order.created_at)}</span>
+              {order.quotation ? (
+                <>
+                  <span aria-hidden="true" className="text-line">
+                    ·
+                  </span>
+                  <Link
+                    to={`/admin/quotation-requests/${order.quotation_request_id}`}
+                    className="inline-flex items-center gap-1 rounded text-primary hover:text-primary-hover hover:underline focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                  >
+                    <span className="font-mono">{order.quotation.quotation_number}</span>
+                    <span className="text-xs text-muted">v{order.quotation.version}</span>
+                    <FiArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          </div>
+
+          <div className="flex flex-col items-start sm:items-end">
+            <p className="font-mono text-xl font-semibold tabular-nums tracking-tight text-ink sm:text-[22px]">
+              {formatMMK(order.total_amount)}{' '}
+              <span className="text-sm font-medium text-muted">MMK</span>
+            </p>
+            <p className="text-xs text-muted">Total payable</p>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-line/50 bg-paper/40 px-5 py-4 sm:grid-cols-4 sm:px-6">
+          <div>
+            <dt className={LABEL}>Customer</dt>
+            <dd className="mt-1 truncate text-sm font-medium text-ink">
+              {order.customer_name}
+              {order.company_name ? ` · ${order.company_name}` : ''}
+            </dd>
+            <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+              <a
+                href={`tel:${order.phone}`}
+                className="rounded text-muted hover:text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+              >
+                {order.phone}
+              </a>
+              {order.email ? (
+                <a
+                  href={`mailto:${order.email}`}
+                  className="truncate rounded text-muted hover:text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                >
+                  {order.email}
+                </a>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt className={LABEL}>Payment</dt>
+            <dd className="mt-1">
+              <StatusBadge status={order.payment_status} />
+            </dd>
+            <dd className="mt-1 text-xs text-muted">{paymentMethodLabel(order.payment_method)}</dd>
+          </div>
+          <div>
+            <dt className={LABEL}>Delivery</dt>
+            <dd className="mt-1">
+              <StatusBadge status={order.delivery_status} />
+            </dd>
+            <dd className="mt-1 text-xs text-muted">
+              {delivery?.estimated_delivery_date
+                ? `Expected ${formatOrderDate(delivery.estimated_delivery_date)}`
+                : 'Not scheduled'}
+            </dd>
+          </div>
+          <div>
+            <dt className={LABEL}>Items</dt>
+            <dd className="mt-1 text-sm font-medium text-ink">
+              {order.items.length} {order.items.length === 1 ? 'line' : 'lines'}
+            </dd>
+            <dd className="text-xs text-muted">
+              {unitCount} {unitCount === 1 ? 'unit' : 'units'} · {order.suppliers.length}{' '}
+              {order.suppliers.length === 1 ? 'supplier' : 'suppliers'}
+            </dd>
+          </div>
+        </dl>
+
+      </section>
 
       {isLoading ? (
-        <p className="px-1 text-xs text-gray-500" role="status" aria-live="polite">
+        <p className="px-1 text-xs text-muted" role="status" aria-live="polite">
           Refreshing order…
         </p>
       ) : null}
@@ -364,398 +488,105 @@ export default function OrderDetailPage() {
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <section
-            className="overflow-hidden rounded-lg border border-rule bg-plate"
-            aria-label="Supplier contacts"
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-7">
+          <OrderPanel
+            tone="violet"
+            icon={<FiPackage className="h-4 w-4" />}
+            title="Items & suppliers"
+            hint="Grouped by supplier so each confirmation call covers the right lines."
+            meta={
+              <span className="text-xs text-muted">
+                {order.items.length} {order.items.length === 1 ? 'line' : 'lines'} ·{' '}
+                {order.suppliers.length}{' '}
+                {order.suppliers.length === 1 ? 'supplier' : 'suppliers'}
+              </span>
+            }
+            bodyClassName="p-0"
           >
-            <header className="border-b border-rule px-4 py-3">
-              <h2 className="text-sm font-semibold text-ink">Supplier confirmation</h2>
-              <p className="mt-0.5 text-xs text-gray-500">
-                Contact each supplier over Viber, confirm product, quantity and delivery date,
-                then record the result.
-              </p>
-            </header>
-
             {order.suppliers.length > 0 ? (
-              <ul className="divide-y divide-rule">
+              <div className="space-y-3 p-4 sm:p-5">
                 {order.suppliers.map((group) => (
-                  <SupplierCard key={group.supplier.id} group={group} />
+                  <SupplierBlock key={group.supplier.id} group={group} />
                 ))}
-              </ul>
+              </div>
             ) : (
-              <p className="px-4 py-3 text-sm text-gray-600">
-                No supplier is attached to these order lines.
-              </p>
+              <div className="px-5 py-5">
+                <PanelNote>No supplier is attached to these order lines.</PanelNote>
+              </div>
             )}
-          </section>
 
-          <section
-            className="overflow-hidden rounded-lg border border-rule bg-plate"
-            aria-label="Order items"
-          >
-            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-3">
-              <h2 className="text-sm font-semibold text-ink">Order items</h2>
-              <p className="text-xs text-gray-500">
-                Quotation {order.quotation?.quotation_number ?? '—'} · version{' '}
-                {order.quotation?.version ?? '—'}
-              </p>
-            </header>
-
-            <ul className="divide-y divide-rule px-4">
-              {order.items.map((item) => (
-                <ItemRow key={item.id} item={item} />
-              ))}
-            </ul>
-
-            <div className="border-t border-rule bg-paper px-4 py-3">
-              <dl className="ml-auto max-w-sm space-y-1 text-sm">
-                <div className="flex justify-between gap-6">
-                  <dt className="text-gray-600">Subtotal</dt>
-                  <dd className="font-mono tabular-nums text-ink">
-                    {formatMMK(order.subtotal)} MMK
-                  </dd>
-                </div>
+            <div className="border-t border-line/50 bg-paper/50 px-5 py-4">
+              <dl className="ml-auto max-w-sm space-y-1.5 text-sm">
+                <InfoRow label="Subtotal" value={`${formatMMK(order.subtotal)} MMK`} mono />
                 {order.discount > 0 ? (
-                  <div className="flex justify-between gap-6">
-                    <dt className="text-gray-600">Discount</dt>
-                    <dd className="font-mono tabular-nums text-green-700">
-                      −{formatMMK(order.discount)} MMK
-                    </dd>
-                  </div>
+                  <InfoRow label="Discount" value={`−${formatMMK(order.discount)} MMK`} mono />
                 ) : null}
-                <div className="flex justify-between gap-6">
-                  <dt className="text-gray-600">Delivery fee</dt>
-                  <dd className="font-mono tabular-nums text-ink">
-                    {formatMMK(order.delivery_fee)} MMK
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-6">
-                  <dt className="text-gray-600">
-                    Service fee ({order.service_fee_percentage}%)
-                  </dt>
-                  <dd className="font-mono tabular-nums text-ink">
-                    {formatMMK(order.service_fee)} MMK
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-6 border-t border-rule pt-1.5">
-                  <dt className="font-semibold text-ink">Total</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-ink">
+                <InfoRow
+                  label="Delivery fee"
+                  value={`${formatMMK(order.delivery_fee)} MMK`}
+                  mono
+                />
+                <InfoRow
+                  label={`Service fee (${order.service_fee_percentage}%)`}
+                  value={`${formatMMK(order.service_fee)} MMK`}
+                  mono
+                />
+                <div className="flex items-baseline justify-between gap-6 border-t border-dashed border-line/70 pt-2.5">
+                  <dt className="text-sm font-semibold text-ink">Total</dt>
+                  <dd className="font-mono text-base font-semibold tabular-nums text-ink">
                     {formatMMK(order.total_amount)} MMK
                   </dd>
                 </div>
               </dl>
             </div>
-          </section>
-
-          <section className="rounded-lg border border-rule bg-plate p-4" aria-label="Delivery">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <FiTruck aria-hidden="true" className="h-4 w-4 text-gray-400" />
-              Delivery
-            </h2>
-
-            {delivery ? (
-              <div className="mt-3 grid gap-4 text-sm sm:grid-cols-2">
-                <div>
-                  <p className="text-gray-500">Contact</p>
-                  <p className="mt-0.5 text-ink">{delivery.delivery_contact_name}</p>
-                  <p className="text-gray-600">{delivery.delivery_phone}</p>
-                </div>
-                <div>
-                  <p className="text-gray-500">Address</p>
-                  <p className="mt-0.5 text-ink">{delivery.delivery_address}</p>
-                  <p className="text-gray-600">
-                    {delivery.city}
-                    {delivery.township ? `, ${delivery.township}` : ''}
-                    {delivery.landmark ? ` · ${delivery.landmark}` : ''}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-gray-500">Status</p>
-                  <div className="mt-1">
-                    <StatusBadge status={delivery.delivery_status} />
-                  </div>
-                </div>
-                <div>
-                  <p className="text-gray-500">Estimated delivery</p>
-                  <p className="mt-0.5 text-ink">
-                    {delivery.estimated_delivery_date
-                      ? formatOrderDate(delivery.estimated_delivery_date)
-                      : 'Not set'}
-                  </p>
-                  {delivery.tracking_number ? (
-                    <p className="text-gray-600">
-                      {delivery.delivery_partner ?? 'Delivery partner'} ·{' '}
-                      <span className="font-mono">{delivery.tracking_number}</span>
-                    </p>
-                  ) : null}
-                </div>
-                {delivery.customer_note ? (
-                  <div className="sm:col-span-2">
-                    <p className="text-gray-500">Delivery note</p>
-                    <p className="mt-0.5 whitespace-pre-line text-ink">{delivery.customer_note}</p>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-gray-600">No delivery record for this order.</p>
-            )}
-          </section>
-
-          <section
-            className="rounded-lg border border-rule bg-plate p-4"
-            aria-label="Cash payment"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <FiCreditCard aria-hidden="true" className="h-4 w-4 text-gray-400" />
-                Cash payment
-              </h2>
-              {payment ? <StatusBadge status={payment.status} /> : null}
-            </div>
-
-            {payment ? (
-              <div className="mt-3 grid gap-4 text-sm sm:grid-cols-2">
-                <div>
-                  <p className="text-gray-500">Method</p>
-                  <p className="mt-0.5 text-ink">{paymentMethodLabel(order.payment_method)}</p>
-                  <p className="text-xs text-gray-500">
-                    Receipt <span className="font-mono">{payment.receipt_number}</span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-gray-500">Amounts</p>
-                  <p className="mt-0.5 font-mono tabular-nums text-ink">
-                    Due {formatMMK(payment.amount_due)} MMK
-                  </p>
-                  <p className="font-mono tabular-nums text-gray-600">
-                    Collected {formatMMK(payment.amount_collected)} MMK · remaining{' '}
-                    {formatMMK(payment.amount_remaining)} MMK
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-gray-600">No cash payment record for this order.</p>
-            )}
-          </section>
-
-          <section
-            className="overflow-hidden rounded-lg border border-rule bg-plate"
-            aria-label="Order status history"
-          >
-            <header className="border-b border-rule px-4 py-3">
-              <h2 className="text-sm font-semibold text-ink">Status history</h2>
-            </header>
-            <ol className="divide-y divide-rule">
-              {order.status_histories.map((entry) => (
-                <li key={entry.id} className="flex gap-3 px-4 py-3">
-                  <FiClock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-gray-400" />
-                  <div className="min-w-0">
-                    <p className="text-sm text-ink">
-                      {entry.old_status ? (
-                        <>
-                          {formatStatusLabel(entry.old_status)} →{' '}
-                          <span className="font-semibold">
-                            {formatStatusLabel(entry.new_status)}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="font-semibold">
-                          {formatStatusLabel(entry.new_status)}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {formatOrderDateTime(entry.created_at)} ·{' '}
-                      {formatStatusLabel(entry.changed_by_type)}
-                      {entry.changed_by_id ? ` #${entry.changed_by_id}` : ''}
-                    </p>
-                    {entry.note ? (
-                      <p className="mt-1 whitespace-pre-line text-xs text-gray-600">{entry.note}</p>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-        </div>
-
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <section className="rounded-lg border border-rule bg-plate p-4" aria-label="Order actions">
-            <h2 className="text-sm font-semibold text-ink">Actions</h2>
-            <p className="mt-1 text-xs text-gray-600">{orderStatusHint(order.order_status)}</p>
-
-            {panel === null ? (
-              <div className="mt-3 space-y-2">
-                {awaitingSupplier ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => openPanel('confirm')}
-                      className={`${primaryButtonClass} w-full`}
-                    >
-                      <FiCheck aria-hidden="true" className="mr-1.5 h-4 w-4" />
-                      Supplier confirmed
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openPanel('unavailable')}
-                      className={`${secondaryButtonClass} w-full`}
-                    >
-                      <FiAlertTriangle aria-hidden="true" className="mr-1.5 h-4 w-4" />
-                      Supplier unavailable
-                    </button>
-                  </>
-                ) : (
-                  <p className="text-sm text-gray-600">
-                    No supplier action is pending for this order.
-                  </p>
-                )}
-
-                {cancellable ? (
-                  <button
-                    type="button"
-                    onClick={() => openPanel('cancel')}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-red-300 bg-plate px-4 py-1.5 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-50 active:scale-[.99] focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 motion-safe:transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <FiXCircle aria-hidden="true" className="h-4 w-4" />
-                    Cancel order
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {panel !== null ? (
-              <form
-                className="mt-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void runAction();
-                }}
-              >
-                <p className="text-sm font-semibold text-ink">
-                  {panel === 'confirm'
-                    ? 'Confirm this order?'
-                    : panel === 'unavailable'
-                      ? 'Mark supplier unavailable?'
-                      : 'Cancel this order?'}
-                </p>
-                <p className="mt-1 text-xs text-gray-600">
-                  {panel === 'confirm'
-                    ? 'The order moves to ORDER_CONFIRMED and then PREPARING. Both steps are recorded in the status history.'
-                    : panel === 'unavailable'
-                      ? 'The order stops at SUPPLIER_UNAVAILABLE. Explain what the supplier said so the team can follow up.'
-                      : 'The customer will see the cancelled status. Explain why the order cannot continue.'}
-                </p>
-
-                <label htmlFor="action-note" className="mt-3 block text-xs font-medium text-ink">
-                  {panel === 'confirm' ? 'Note (optional)' : 'Reason'}
-                  {panel !== 'confirm' ? <span className="text-red-600"> *</span> : null}
-                </label>
-                <textarea
-                  id="action-note"
-                  rows={3}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  maxLength={2000}
-                  required={panel !== 'confirm'}
-                  minLength={panel === 'confirm' ? undefined : 3}
-                  className={`${textareaClass} mt-1`}
-                  placeholder={
-                    panel === 'confirm'
-                      ? 'e.g. Supplier confirmed stock and delivery date over Viber.'
-                      : panel === 'unavailable'
-                        ? 'e.g. Supplier has no stock until next month.'
-                        : 'e.g. Customer asked to cancel before dispatch.'
-                  }
-                />
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="submit" disabled={busy} className={primaryButtonClass}>
-                    {busy
-                      ? 'Saving…'
-                      : panel === 'confirm'
-                        ? 'Confirm order'
-                        : panel === 'unavailable'
-                          ? 'Mark unavailable'
-                          : 'Cancel order'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={closePanel}
-                    disabled={busy}
-                    className={secondaryButtonClass}
-                  >
-                    Keep order
-                  </button>
-                </div>
-              </form>
-            ) : null}
-          </section>
+          </OrderPanel>
 
           <OrderFulfilmentPanel
+            section="delivery"
             order={order}
             onOrderUpdated={setOrder}
             onNotice={setNotice}
             onError={setActionError}
           />
+        </div>
 
-          <section className="rounded-lg border border-rule bg-plate p-4" aria-label="Customer">
-            <h2 className="text-sm font-semibold text-ink">Customer</h2>
-            <dl className="mt-3 space-y-3 text-sm">
-              <div>
-                <dt className="text-gray-500">Contact</dt>
-                <dd className="mt-0.5 text-ink">
-                  {order.customer_name}
-                  {order.company_name ? ` · ${order.company_name}` : ''}
-                </dd>
-                <dd className="text-gray-600">{order.phone}</dd>
-                {order.email ? <dd className="text-gray-600">{order.email}</dd> : null}
-              </div>
-              <div>
-                <dt className="text-gray-500">Delivery address</dt>
-                <dd className="mt-0.5 text-ink">{order.delivery_address}</dd>
-                <dd className="text-gray-600">
-                  {order.city}
-                  {order.township ? `, ${order.township}` : ''}
-                </dd>
-                {order.landmark ? <dd className="text-gray-600">{order.landmark}</dd> : null}
-              </div>
-              {order.customer_note ? (
-                <div>
-                  <dt className="text-gray-500">Customer note</dt>
-                  <dd className="mt-0.5 whitespace-pre-line text-ink">{order.customer_note}</dd>
-                </div>
-              ) : null}
-            </dl>
-          </section>
+        <div
+          ref={aside.ref}
+          className={`space-y-6 max-lg:order-first lg:col-span-5 ${
+            aside.fits ? 'lg:sticky lg:top-24 lg:self-start' : ''
+          }`}
+        >
+          <OrderPanel
+            tone="slate"
+            icon={<FiClock className="h-4 w-4" />}
+            title="Status history"
+            hint="Every status change, in order, with who made it."
+            meta={
+              <span className="text-xs text-muted">
+                {order.status_histories.length}{' '}
+                {order.status_histories.length === 1 ? 'entry' : 'entries'}
+              </span>
+            }
+            bodyClassName="px-5 py-4"
+          >
+            <OrderStatusHistory order={order} />
 
-          {order.quotation ? (
-            <section className="rounded-lg border border-rule bg-plate p-4" aria-label="Source quotation">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <FiFileText aria-hidden="true" className="h-4 w-4 text-gray-400" />
-                Source quotation
-              </h2>
-              <p className="mt-2 font-mono text-sm text-ink">{order.quotation.quotation_number}</p>
-              <p className="text-xs text-gray-500">
-                Version {order.quotation.version} · {formatStatusLabel(order.quotation.status)} ·{' '}
-                accepted {formatOrderDateTime(order.quotation.accepted_at)}
-              </p>
-              <Link
-                to={`/admin/quotation-requests/${order.quotation_request_id}`}
-                className={`${linkClass} mt-3`}
-              >
-                Open quotation request
-              </Link>
-            </section>
-          ) : null}
+            <OrderNextActions
+              order={order}
+              onOrderUpdated={setOrder}
+              onNotice={setNotice}
+            />
+          </OrderPanel>
 
-          <section className="rounded-lg border border-rule bg-paper p-3 text-xs text-gray-600">
-            Order status and money values are locked to the accepted quotation. Later catalog
-            price changes never alter this order.
-          </section>
-        </aside>
+          <OrderFulfilmentPanel
+            section="payment"
+            order={order}
+            onOrderUpdated={setOrder}
+            onNotice={setNotice}
+            onError={setActionError}
+          />
+        </div>
       </div>
     </div>
   );

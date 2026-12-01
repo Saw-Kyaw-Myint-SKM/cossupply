@@ -11,9 +11,11 @@ import type {
 import {
   addDaysISODate,
   buildVersionPayload,
+  createManualLine,
   createVersionFormState,
   editVersionFormState,
   localVersionError,
+  missingRequestItemLines,
   previewTotals,
 } from '../quotationVersionForm';
 
@@ -29,6 +31,9 @@ function request(): AdminQuotationRequest {
     city: 'Yangon',
     township: 'Bahan',
     status: 'CONTACTING_SUPPLIER',
+    source: 'customer',
+    can_edit_items: false,
+    created_by_admin: null,
     assigned_admin: null,
     required_delivery_date: '2026-11-01',
     created_at: '2026-10-20T10:00:00+00:00',
@@ -38,6 +43,7 @@ function request(): AdminQuotationRequest {
     customer_note: null,
     items: [
       {
+        id: 101,
         product_id: 7,
         supplier_id: 2,
         product_name_snapshot: 'Plastic Chair',
@@ -45,6 +51,7 @@ function request(): AdminQuotationRequest {
         quantity: 3,
         display_price: 42000,
         stock_status: 'IN_STOCK',
+        is_manual: false,
         sku: 'CHAIR-001',
         unit: 'pcs',
         photo_url: 'https://example.test/storage/products/chair.jpg',
@@ -132,6 +139,45 @@ describe('createVersionFormState', () => {
     base.items[0].display_price = null;
 
     expect(createVersionFormState(base, 5, 7).items[0].unit_price).toBe('');
+  });
+});
+
+describe('missingRequestItemLines', () => {
+  it('returns the request lines that are missing from the draft', () => {
+    const source = request();
+    source.items.push({
+      id: 102,
+      product_id: 8,
+      supplier_id: 2,
+      product_name_snapshot: 'Desk Lamp',
+      specification_snapshot: null,
+      quantity: 2,
+      display_price: 15000,
+      stock_status: 'IN_STOCK',
+      is_manual: false,
+      sku: 'LAMP-001',
+      unit: 'pcs',
+      photo_url: null,
+      supplier: { id: 2, shop_name: 'Yangon Trading' },
+    });
+
+    const state = createVersionFormState(source, 5, 10);
+    const missing = missingRequestItemLines(source.items, state.items.slice(0, 1));
+
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toMatchObject({
+      product_id: 8,
+      product_name: 'Desk Lamp',
+      quantity: '2',
+      unit_price: '15000',
+    });
+  });
+
+  it('returns nothing when every request item is already in the draft', () => {
+    const source = request();
+    const state = createVersionFormState(source, 5, 10);
+
+    expect(missingRequestItemLines(source.items, state.items)).toEqual([]);
   });
 });
 
@@ -230,6 +276,51 @@ describe('localVersionError', () => {
     state.items[0].unit_price = '45000';
 
     expect(localVersionError(state)).toBeNull();
+  });
+});
+
+describe('manual version lines', () => {
+  it('creates a blank manual line with quantity 1', () => {
+    expect(createManualLine()).toMatchObject({
+      product_id: null,
+      product_name: '',
+      is_manual: true,
+      quantity: '1',
+      unit_price: '',
+    });
+  });
+
+  it('serializes manual fields and omits catalog-only fields on product lines', () => {
+    const state = createVersionFormState(request(), 5, 7);
+    state.items[0].unit_price = '45000';
+    state.items.push({
+      ...createManualLine(),
+      product_name: '  Custom bracket  ',
+      unit: ' pcs ',
+      sku: 'BRK-1',
+      quantity: '2',
+      unit_price: '7500',
+    });
+
+    const payload = buildVersionPayload(state);
+
+    expect(payload.items[0]).not.toHaveProperty('product_name');
+    expect(payload.items[1]).toMatchObject({
+      product_id: null,
+      product_name: 'Custom bracket',
+      unit: 'pcs',
+      sku: 'BRK-1',
+      quantity: 2,
+      unit_price: 7500,
+    });
+  });
+
+  it('requires a name on every manual line', () => {
+    const state = createVersionFormState(request(), 5, 7);
+    state.items[0].unit_price = '45000';
+    state.items.push({ ...createManualLine(), unit_price: '1000' });
+
+    expect(localVersionError(state)).toBe('Enter a product name for every manual line.');
   });
 });
 

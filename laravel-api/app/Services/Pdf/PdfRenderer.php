@@ -22,9 +22,16 @@ class PdfRenderer
 {
     /**
      * Render the given HTML body into a PDF byte string.
+     *
+     * A watermark is printed behind the content on every page; invoices use
+     * it to mark a cancelled order's document as VOID.
      */
-    public function render(string $html, ?string $footerHtml = null): string
-    {
+    public function render(
+        string $html,
+        ?string $footerHtml = null,
+        ?string $watermark = null,
+        ?string $subject = null,
+    ): string {
         $mpdf = new Mpdf([
             'mode' => 'utf-8',
             'format' => 'A4',
@@ -44,8 +51,19 @@ class PdfRenderer
         $mpdf->autoLangToFont = true;
         $mpdf->useSubstitutions = true;
 
+        if ($subject !== null && $subject !== '') {
+            // Stored uncompressed in the PDF info dictionary, so a format
+            // marker can be detected without parsing compressed content.
+            $mpdf->SetSubject($subject);
+        }
+
         if ($footerHtml !== null) {
             $mpdf->SetHTMLFooter($footerHtml);
+        }
+
+        if ($watermark !== null && $watermark !== '') {
+            $mpdf->SetWatermarkText($watermark, 0.08);
+            $mpdf->showWatermarkText = true;
         }
 
         $mpdf->WriteHTML($html);

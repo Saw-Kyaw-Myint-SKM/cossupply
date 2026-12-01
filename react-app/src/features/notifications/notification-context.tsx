@@ -30,6 +30,7 @@ interface NotificationContextValue {
   notifications: AppNotification[];
   unreadCount: number;
   isLoading: boolean;
+  hasLoaded: boolean;
   error: string | null;
   refresh: () => Promise<void>;
   markRead: (id: number) => Promise<void>;
@@ -44,6 +45,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const activeRef = useRef(false);
 
@@ -69,6 +71,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
 
     setIsLoading(false);
+    setHasLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -78,6 +81,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       setUnreadCount(0);
       setError(null);
       setIsLoading(false);
+      setHasLoaded(false);
       return;
     }
 
@@ -166,7 +170,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificationContext.Provider
-      value={{ notifications, unreadCount, isLoading, error, refresh, markRead, markAllRead }}
+      value={{
+        notifications,
+        unreadCount,
+        isLoading,
+        hasLoaded,
+        error,
+        refresh,
+        markRead,
+        markAllRead,
+      }}
     >
       {children}
     </NotificationContext.Provider>

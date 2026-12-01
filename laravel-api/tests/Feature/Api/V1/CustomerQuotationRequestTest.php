@@ -635,4 +635,71 @@ class CustomerQuotationRequestTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/customer/quotation-requests?per_page=101')
             ->assertUnprocessable();
     }
+
+    public function test_customer_can_mix_catalog_and_manual_lines_in_one_request(): void
+    {
+        [$customer, $token] = $this->authenticate();
+        $product = $this->publishedProduct();
+
+        $response = $this->withToken($token)->postJson(
+            '/api/v1/customer/quotation-requests',
+            $this->payload([
+                ['product_id' => $product->id, 'quantity' => 2],
+                [
+                    'product_name' => 'Custom steel bracket',
+                    'quantity' => 3,
+                    'unit' => 'pcs',
+                    'specification' => 'Galvanised',
+                ],
+            ]),
+        );
+
+        $response->assertCreated()
+            ->assertJsonPath('data.quotation_request.items.0.product_id', $product->id)
+            ->assertJsonPath('data.quotation_request.items.1.product_id', null)
+            ->assertJsonPath('data.quotation_request.items.1.is_manual', true)
+            ->assertJsonPath('data.quotation_request.items.1.product_name_snapshot', 'Custom steel bracket')
+            ->assertJsonPath('data.quotation_request.items.1.quantity', 3)
+            ->assertJsonPath('data.quotation_request.items.1.unit', 'pcs');
+
+        $request = QuotationRequest::query()->firstOrFail();
+
+        $this->assertSame($customer->id, $request->customer_id);
+        $this->assertSame(2, $request->items()->count());
+        $this->assertSame(1, $request->items()->where('is_manual', true)->count());
+        $this->assertSame(
+            'Galvanised',
+            $request->items()->where('is_manual', true)->firstOrFail()->specification_snapshot,
+        );
+    }
+
+    public function test_customer_can_request_manual_items_without_a_catalog_product(): void
+    {
+        [, $token] = $this->authenticate();
+
+        $response = $this->withToken($token)->postJson(
+            '/api/v1/customer/quotation-requests',
+            $this->payload([
+                ['product_name' => 'Unknown paint colour', 'quantity' => 4],
+            ]),
+        );
+
+        $response->assertCreated()
+            ->assertJsonPath('data.quotation_request.items.0.product_id', null)
+            ->assertJsonPath('data.quotation_request.items.0.is_manual', true);
+
+        $this->assertSame(1, QuotationRequest::query()->firstOrFail()->items()->count());
+    }
+
+    public function test_a_line_needs_a_catalog_product_or_a_manual_name(): void
+    {
+        [, $token] = $this->authenticate();
+
+        $this->withToken($token)->postJson(
+            '/api/v1/customer/quotation-requests',
+            $this->payload([['quantity' => 1]]),
+        )
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.product_id');
+    }
 }

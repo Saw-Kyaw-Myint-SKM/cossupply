@@ -28,6 +28,7 @@ class QuotationItemResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'id' => $this->id,
             'product_id' => $this->product_id,
             'supplier_id' => $this->supplier_id,
             'product_name_snapshot' => $this->product_name_snapshot,
@@ -35,8 +36,11 @@ class QuotationItemResource extends JsonResource
             'quantity' => $this->quantity,
             'display_price' => $this->display_price,
             'stock_status' => $this->stock_status?->value,
-            'sku' => $this->whenLoaded('product', fn () => $this->product?->sku),
-            'unit' => $this->whenLoaded('product', fn () => $this->product?->unit),
+            'is_manual' => (bool) $this->is_manual,
+            'sku' => $this->sku_snapshot
+                ?? ($this->relationLoaded('product') ? $this->product?->sku : null),
+            'unit' => $this->unit_snapshot
+                ?? ($this->relationLoaded('product') ? $this->product?->unit : null),
             'photo' => $this->whenLoaded('product', fn (): ?string => $this->product?->photo),
             'photo_url' => $this->whenLoaded(
                 'product',

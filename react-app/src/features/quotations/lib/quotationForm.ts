@@ -50,6 +50,26 @@ export function emptyManualAddress(): ManualAddressState {
 }
 
 /**
+ * A free-text item the customer adds on the quotation request form because it
+ * is not in the catalog. Quantity stays a string while typing.
+ */
+export interface ManualQuotationItemState {
+  key: string;
+  product_name: string;
+  quantity: string;
+  unit: string;
+}
+
+export function emptyManualQuotationItem(): ManualQuotationItemState {
+  return {
+    key: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    product_name: '',
+    quantity: '1',
+    unit: '',
+  };
+}
+
+/**
  * Compose a readable full address from the optional part fields. Trimming and
  * filtering keeps stray separators ("#, , Yangon") out of the snapshot.
  */
@@ -129,6 +149,8 @@ export interface BuildQuotationPayloadArgs {
   /** The saved-address list the picker rendered. */
   addresses: CustomerAddress[];
   items: CartItem[];
+  /** Free-text items the customer could not find in the catalog. */
+  manualItems?: ManualQuotationItemState[];
   requiredDeliveryDate: string;
   customerNote: string;
   t: Translator;
@@ -240,6 +262,7 @@ function resolveDelivery(args: BuildQuotationPayloadArgs, fieldErrors: Record<st
 export function buildQuotationRequestPayload(args: BuildQuotationPayloadArgs): BuiltQuotationRequest {
   const fieldErrors: Record<string, string[]> = {};
   const itemErrors: Array<{ key: string; message: string }> = [];
+  const manualItems = args.manualItems ?? [];
 
   const delivery = resolveDelivery(args, fieldErrors);
 
@@ -254,17 +277,46 @@ export function buildQuotationRequestPayload(args: BuildQuotationPayloadArgs): B
     }
   });
 
+  manualItems.forEach((item, index) => {
+    const lineIndex = args.items.length + index;
+
+    if (item.product_name.trim() === '') {
+      itemErrors.push({
+        key: `items.${lineIndex}.product_name`,
+        message: args.t('manualItemNameRequired'),
+      });
+    }
+
+    if (Math.trunc(Number(item.quantity)) < 1) {
+      itemErrors.push({
+        key: `items.${lineIndex}.quantity`,
+        message: args.t('manualItemQuantityInvalid'),
+      });
+    }
+  });
+
+  if (args.items.length === 0 && manualItems.length === 0) {
+    itemErrors.push({ key: 'items', message: args.t('manualItemRequired') });
+  }
+
   const companyName = args.contact.company_name.trim();
   const email = args.contact.email.trim();
 
   const payload =
     Object.keys(fieldErrors).length === 0 && itemErrors.length === 0
       ? {
-          items: args.items.map((item) => ({
-            product_id: item.product_id,
-            ...(item.variant_id !== null ? { variant_id: item.variant_id } : {}),
-            quantity: item.quantity,
-          })),
+          items: [
+            ...args.items.map((item) => ({
+              product_id: item.product_id,
+              ...(item.variant_id !== null ? { variant_id: item.variant_id } : {}),
+              quantity: item.quantity,
+            })),
+            ...manualItems.map((item) => ({
+              product_name: item.product_name.trim(),
+              quantity: Math.max(1, Math.trunc(Number(item.quantity))),
+              ...(item.unit.trim() !== '' ? { unit: item.unit.trim() } : {}),
+            })),
+          ],
           name: delivery.name,
           phone: delivery.phone,
           ...(companyName !== '' ? { company_name: companyName } : {}),

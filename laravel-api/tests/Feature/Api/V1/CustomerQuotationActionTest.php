@@ -411,6 +411,139 @@ class CustomerQuotationActionTest extends TestCase
         ]);
     }
 
+    public function test_change_request_can_add_items_without_a_note(): void
+    {
+        [$customer, $token] = $this->authenticate();
+        [$request, $quotation] = $this->requestWithQuotation($customer);
+
+        $product = Product::factory()
+            ->published()
+            ->withPrice(['retail_price' => 5000, 'minimum_order_quantity' => 2])
+            ->withStock(['stock_status' => StockStatus::IN_STOCK])
+            ->create();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/customer/quotations/{$quotation->id}/request-change", [
+                'items' => [
+                    ['product_id' => $product->id, 'quantity' => 3],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.quotation.status', 'CHANGE_REQUESTED')
+            ->assertJsonPath('data.quotation_request.status', 'CHANGE_REQUESTED');
+
+        $this->assertSame('CHANGE_REQUESTED', $quotation->refresh()->status->value);
+        $this->assertSame('CHANGE_REQUESTED', $request->refresh()->status->value);
+
+        $this->assertDatabaseHas('quotation_items', [
+            'quotation_request_id' => $request->id,
+            'product_id' => $product->id,
+            'quantity' => 3,
+            'display_price' => 5000,
+            'stock_status' => StockStatus::IN_STOCK->value,
+        ]);
+
+        $action = QuotationAction::query()
+            ->where('quotation_id', $quotation->id)
+            ->where('action', 'REQUESTED_CHANGE')
+            ->firstOrFail();
+
+        $this->assertStringContainsString('Added items:', $action->customer_note);
+        $this->assertStringContainsString($product->name_en, $action->customer_note);
+    }
+
+    public function test_change_request_increases_the_quantity_of_an_existing_request_line(): void
+    {
+        [$customer, $token] = $this->authenticate();
+        [$request, $quotation] = $this->requestWithQuotation($customer);
+
+        $product = Product::factory()
+            ->published()
+            ->withPrice(['retail_price' => 4000, 'minimum_order_quantity' => 2])
+            ->withStock(['stock_status' => StockStatus::IN_STOCK])
+            ->create();
+
+        QuotationItem::factory()
+            ->forRequest($request)
+            ->forProduct($product)
+            ->create([
+                'quantity' => 3,
+                'display_price' => 4000,
+                'stock_status' => StockStatus::IN_STOCK->value,
+            ]);
+
+        $this->withToken($token)
+            ->postJson("/api/v1/customer/quotations/{$quotation->id}/request-change", [
+                'customer_note' => 'Please increase the quantity.',
+                'items' => [
+                    ['product_id' => $product->id, 'quantity' => 2],
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            5,
+            (int) QuotationItem::query()
+                ->where('quotation_request_id', $request->id)
+                ->where('product_id', $product->id)
+                ->value('quantity'),
+        );
+
+        $this->assertSame(
+            1,
+            QuotationItem::query()
+                ->where('quotation_request_id', $request->id)
+                ->where('product_id', $product->id)
+                ->count(),
+        );
+    }
+
+    public function test_change_request_item_quantity_must_reach_the_minimum_order_quantity(): void
+    {
+        [$customer, $token] = $this->authenticate();
+        [, $quotation] = $this->requestWithQuotation($customer);
+
+        $product = Product::factory()
+            ->published()
+            ->withPrice(['retail_price' => 3000, 'minimum_order_quantity' => 5])
+            ->withStock(['stock_status' => StockStatus::IN_STOCK])
+            ->create();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/customer/quotations/{$quotation->id}/request-change", [
+                'items' => [
+                    ['product_id' => $product->id, 'quantity' => 2],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.quantity']);
+
+        $this->assertSame('SENT', $quotation->refresh()->status->value);
+    }
+
+    public function test_change_request_rejects_an_out_of_stock_item(): void
+    {
+        [$customer, $token] = $this->authenticate();
+        [, $quotation] = $this->requestWithQuotation($customer);
+
+        $product = Product::factory()
+            ->published()
+            ->withPrice(['retail_price' => 3000, 'minimum_order_quantity' => 1])
+            ->withStock(['stock_status' => StockStatus::OUT_OF_STOCK])
+            ->create();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/customer/quotations/{$quotation->id}/request-change", [
+                'items' => [
+                    ['product_id' => $product->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.product_id']);
+
+        $this->assertSame('SENT', $quotation->refresh()->status->value);
+    }
+
     public function test_accepted_quotation_no_longer_accepts_a_change_request(): void
     {
         [$customer, $token] = $this->authenticate();

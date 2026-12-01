@@ -35,6 +35,7 @@ class CashReceiptPdfTemplateTest extends TestCase
         $this->assertStringContainsString('TOTAL (COD)', $html);
         $this->assertStringContainsString('20,000 MMK', $html);
         $this->assertStringContainsString('PAYMENT RECEIVED', $html);
+        $this->assertStringContainsString('PAID IN FULL', $html);
         $this->assertStringContainsString('Amount collected', $html);
         $this->assertStringContainsString('Partial payment is not accepted.', $html);
     }
@@ -57,6 +58,7 @@ class CashReceiptPdfTemplateTest extends TestCase
         $html = app(CashReceiptPdfTemplate::class)->html($payment, $order, now());
 
         $this->assertStringContainsString('<th class="col-qty" style="text-align:right;">QTY</th>', $html);
+        $this->assertStringContainsString('<th class="col-uom" style="text-align:center;">UNIT</th>', $html);
         $this->assertStringContainsString('<th class="col-unit" style="text-align:right;">UNIT PRICE</th>', $html);
         $this->assertStringContainsString('<th class="col-amount" style="text-align:right;">LINE TOTAL</th>', $html);
     }

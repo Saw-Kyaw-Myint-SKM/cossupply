@@ -14,6 +14,7 @@ use App\Services\Notification\NotificationService;
 use App\Services\Status\StatusTransitionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Admin supplier-confirmation workflow (LogicFlow §10).
@@ -31,6 +32,7 @@ class OrderWorkflowService
         private readonly AuditLogService $auditLogs,
         private readonly NotificationService $notifications,
         private readonly EmailNotificationService $emails,
+        private readonly OrderInvoiceService $invoices,
     ) {}
 
     /**
@@ -99,8 +101,18 @@ class OrderWorkflowService
             return $this->freshDetail($locked);
         });
 
+        try {
+            $invoice = $this->invoices->issueFor($confirmed, $admin, $ip);
+            $confirmed->setRelation('invoice', $invoice);
+        } catch (Throwable $exception) {
+            // The order is already confirmed; a failed invoice must not turn
+            // the confirmation into an error. Admins can retry the invoice.
+            report($exception);
+            $invoice = null;
+        }
+
         $this->notifications->orderConfirmed($confirmed);
-        $this->emails->sendOrderConfirmed($confirmed);
+        $this->emails->sendOrderConfirmed($confirmed, $invoice);
 
         return $confirmed;
     }
@@ -188,6 +200,15 @@ class OrderWorkflowService
             return $this->freshDetail($locked);
         });
 
+        try {
+            $this->invoices->voidFor($cancelled, $admin, $ip);
+            $cancelled->setRelation('invoice', $cancelled->invoice()->first());
+        } catch (Throwable $exception) {
+            // Cancellation is already committed; never fail the request over
+            // the invoice document.
+            report($exception);
+        }
+
         $this->notifications->orderCancelled($cancelled);
         $this->emails->sendOrderCancelled($cancelled);
 
@@ -252,6 +273,7 @@ class OrderWorkflowService
             'items.supplier',
             'deliveries',
             'cashPayment',
+            'invoice',
             'statusHistories' => fn ($query) => $query->orderBy('id'),
         ]);
     }

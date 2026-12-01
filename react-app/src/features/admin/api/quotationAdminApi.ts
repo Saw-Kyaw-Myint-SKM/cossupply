@@ -69,15 +69,18 @@ export interface AdminSupplierSummary {
 }
 
 export interface AdminQuotationItem {
-  product_id: number;
-  supplier_id: number;
+  id: number;
+  product_id: number | null;
+  supplier_id: number | null;
   product_name_snapshot: string;
   specification_snapshot: string | null;
   quantity: number;
   display_price: number | null;
   stock_status: string | null;
+  /** True for a free-text line that is not linked to the catalog. */
+  is_manual: boolean;
   sku?: string | null;
-  /** Product unit from the eager-loaded product relation. */
+  /** Product unit (or the stored manual unit). */
   unit?: string | null;
   /** Product image snapshot; absent when the product relation is not loaded. */
   photo?: string | null;
@@ -116,6 +119,11 @@ export interface AdminQuotationRequestSummary {
   city: string;
   township: string | null;
   status: QuotationRequestStatus;
+  /** `admin` when the request was compiled by staff on the customer's behalf. */
+  source: 'customer' | 'admin';
+  /** True when the original item snapshots may still be edited. */
+  can_edit_items: boolean;
+  created_by_admin: { id: number; name: string } | null;
   item_count?: number;
   assigned_admin: { id: number; name: string } | null;
   required_delivery_date: string | null;
@@ -241,6 +249,96 @@ export async function listAdminQuotationRequests(
   return apiRequest<QuotationRequestListResult>(`/admin/quotation-requests${query}`);
 }
 
+export interface AdminQuotationRequestItemInput {
+  kind?: 'catalog' | 'manual';
+  /** Catalog product, or null for a manual/free-text line. */
+  product_id?: number | null;
+  product_name?: string | null;
+  quantity: number;
+  unit?: string | null;
+  sku?: string | null;
+  specification?: string | null;
+  supplier_id?: number | null;
+  /** Indicative catalog price for the request snapshot. */
+  display_price?: number | null;
+}
+
+export interface AdminQuotationRequestInput {
+  customer_id: number;
+  name: string;
+  phone: string;
+  company_name?: string | null;
+  email?: string | null;
+  city: string;
+  township?: string | null;
+  delivery_address: string;
+  landmark?: string | null;
+  required_delivery_date?: string | null;
+  customer_note?: string | null;
+  items: AdminQuotationRequestItemInput[];
+}
+
+/**
+ * POST /admin/quotation-requests
+ *
+ * Compile a quotation request for a registered customer from a list they
+ * supplied outside the cart. The server snapshots every line.
+ */
+export async function createAdminQuotationRequest(
+  input: AdminQuotationRequestInput,
+): Promise<ApiResponse<{ quotation_request: AdminQuotationRequest }>> {
+  return apiRequest('/admin/quotation-requests', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function addQuotationRequestItem(
+  requestId: number,
+  input: AdminQuotationRequestItemInput,
+): Promise<ApiResponse<{ item: AdminQuotationItem }>> {
+  return apiRequest(`/admin/quotation-requests/${requestId}/items`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateQuotationRequestItem(
+  requestId: number,
+  itemId: number,
+  input: Partial<AdminQuotationRequestItemInput>,
+): Promise<ApiResponse<{ item: AdminQuotationItem }>> {
+  return apiRequest(`/admin/quotation-requests/${requestId}/items/${itemId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteQuotationRequestItem(
+  requestId: number,
+  itemId: number,
+): Promise<ApiResponse<null>> {
+  return apiRequest(`/admin/quotation-requests/${requestId}/items/${itemId}`, {
+    method: 'DELETE',
+  });
+}
+
+/**
+ * PATCH /admin/quotation-requests/{request}/items/{item}/supplier
+ *
+ * Routing metadata for a manual line; the customer's snapshot is untouched.
+ */
+export async function updateQuotationRequestItemSupplier(
+  requestId: number,
+  itemId: number,
+  supplierId: number | null,
+): Promise<ApiResponse<{ item: AdminQuotationItem }>> {
+  return apiRequest(`/admin/quotation-requests/${requestId}/items/${itemId}/supplier`, {
+    method: 'PATCH',
+    body: JSON.stringify({ supplier_id: supplierId }),
+  });
+}
+
 export async function getAdminQuotationRequest(
   id: number,
 ): Promise<ApiResponse<QuotationRequestDetailResult>> {
@@ -340,7 +438,12 @@ export async function createBulkSupplierCommunication(
 }
 
 export interface QuotationVersionItemInput {
-  product_id: number;
+  /** Null for a free-text manual line. */
+  product_id: number | null;
+  product_name?: string | null;
+  unit?: string | null;
+  sku?: string | null;
+  supplier_id?: number | null;
   quantity: number;
   unit_price: number;
   discount: number;

@@ -83,6 +83,55 @@ class NotificationController extends Controller
     }
 
     /**
+     * Delete a batch of owned notifications in one request.
+     *
+     * Gmail-style selection can span a whole page, so the client should not
+     * fan out into one request per row. Ids that belong to another recipient
+     * are ignored rather than rejected, so a stale selection cannot fail the
+     * whole batch.
+     */
+    public function destroyMany(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        [$type, $id] = $this->recipient($request);
+
+        $deleted = Notification::query()
+            ->where('recipient_type', $type)
+            ->where('recipient_id', $id)
+            ->whereIn('id', $data['ids'])
+            ->delete();
+
+        return $this->successResponse([
+            'deleted' => $deleted,
+            'unread_count' => $this->unreadCountQuery($request)->count(),
+        ], 'Notifications deleted.');
+    }
+
+    /**
+     * Delete one owned notification.
+     *
+     * A foreign id answers 404 for the same reason as markRead: the recipient
+     * must not be able to tell an existing row from a missing one.
+     */
+    public function destroy(Request $request, Notification $notification): JsonResponse
+    {
+        if (! $this->owns($request, $notification)) {
+            return $this->notFoundResponse('Notification not found.');
+        }
+
+        $notification->delete();
+
+        return $this->successResponse([
+            'deleted_id' => $notification->id,
+            'unread_count' => $this->unreadCountQuery($request)->count(),
+        ], 'Notification deleted.');
+    }
+
+    /**
      * Mark every unread notification owned by the recipient as read.
      */
     public function markAllRead(Request $request): JsonResponse

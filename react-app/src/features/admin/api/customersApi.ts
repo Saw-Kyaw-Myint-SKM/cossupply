@@ -55,3 +55,28 @@ export async function listCustomers(
 
   return apiRequest<CustomerListResult>(`/admin/customers${query}`);
 }
+
+export interface CustomerAddressSummary {
+  id: number;
+  contact_name: string;
+  phone: string;
+  city: string;
+  township: string;
+  ward: string | null;
+  street: string | null;
+  building_no: string | null;
+  landmark: string | null;
+  full_address: string;
+  is_default: boolean;
+}
+
+export interface AdminCustomerProfile extends DirectoryCustomer {
+  addresses: CustomerAddressSummary[];
+}
+
+/** GET /admin/customers/{id} — profile plus saved addresses (read-only). */
+export async function getCustomer(
+  id: number,
+): Promise<ApiResponse<{ customer: AdminCustomerProfile }>> {
+  return apiRequest<{ customer: AdminCustomerProfile }>(`/admin/customers/${id}`);
+}

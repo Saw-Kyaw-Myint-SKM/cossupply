@@ -99,7 +99,7 @@ Notes:
 
 - `value` is returned typed according to `value_type` (`string`, `integer`, or `boolean`).
 - Settings are ordered by `group_name` then `key`.
-- 15 documented keys are seeded by `SettingSeeder` (`company_name`, `company_phone`, `company_email`, `company_address`, `default_currency`, `timezone`, `quotation_number_prefix`, `quotation_validity_days`, `quotation_service_fee_percentage`, `order_number_prefix`, `default_delivery_fee`, `delivery_fee_mode`, `payment_method`, `require_full_payment`, `require_receipt_number`).
+- 16 documented keys are seeded by `SettingSeeder` (`company_name`, `company_phone`, `company_email`, `company_address`, `default_currency`, `timezone`, `quotation_number_prefix`, `quotation_validity_days`, `quotation_service_fee_percentage`, `order_number_prefix`, `invoice_number_prefix`, `default_delivery_fee`, `delivery_fee_mode`, `payment_method`, `require_full_payment`, `require_receipt_number`).
 
 ### Error responses
 
@@ -160,6 +160,7 @@ Per-key validation:
 | `quotation_validity_days` | integer | `required`, integer, min 1 |
 | `quotation_service_fee_percentage` | integer | `required`, integer, min 0, max 100 |
 | `order_number_prefix` | string | `required`, max 10, alphanumeric |
+| `invoice_number_prefix` | string | `required`, max 10, alphanumeric |
 | `default_delivery_fee` | integer | `required`, integer, min 0 |
 | `delivery_fee_mode` | string | `required`, in `MANUAL_PER_QUOTATION` |
 | `payment_method` | string | `required`, in `CASH_ON_DELIVERY` |
@@ -3326,10 +3327,14 @@ Customer. The owner is always the authenticated customer; a body-supplied `custo
 
 | Field | Rules |
 | --- | --- |
-| `items` | required, array, min 1 |
-| `items.*.product_id` | required, integer, exists on `products.id`, must be `PUBLISHED` |
+| `items` | required, array, min 1, max 100 |
+| `items.*.product_id` | nullable, integer, exists on `products.id`, must be `PUBLISHED`; required for a catalog line |
+| `items.*.product_name` | nullable, string, max 255; required for a free-text line (item not in the catalog) |
+| `items.*.unit` | nullable, string, max 50; free-text line unit |
+| `items.*.sku` | nullable, string, max 100; free-text reference |
+| `items.*.specification` | nullable, string, max 2000; free-text note |
 | `items.*.variant_id` | nullable, integer, exists on `product_variants.id`, must belong to the selected product; the variant must not be `OUT_OF_STOCK` |
-| `items.*.quantity` | required, integer, min 1, at least the selected product/variant `minimum_order_quantity` |
+| `items.*.quantity` | required, integer, min 1, at least the selected product/variant `minimum_order_quantity` (catalog lines only) |
 | `name` | required, string, max 255 |
 | `phone` | required, string, max 50 |
 | `company_name` | nullable, string, max 255 |
@@ -3341,7 +3346,7 @@ Customer. The owner is always the authenticated customer; a body-supplied `custo
 | `required_delivery_date` | nullable, date, today or later |
 | `customer_note` | nullable, string, max 2000 |
 
-The same product may appear once per variant; an exact `product_id + variant_id` pair may not repeat. Per-item failures are keyed as `items.{index}.product_id`, `items.{index}.variant_id` or `items.{index}.quantity`.
+Each line is either a catalog product (`product_id`) or a free-text manual line (`product_id = null` plus `product_name`). The same product may appear once per variant; an exact `product_id + variant_id` pair may not repeat. Per-item failures are keyed as `items.{index}.product_id`, `items.{index}.product_name`, `items.{index}.variant_id` or `items.{index}.quantity`.
 
 ```json
 {
@@ -3433,7 +3438,7 @@ Customer decision rules (server-enforced):
 - Only the current version (`is_current = true`) in `SENT` or `VIEWED` can be accepted, rejected or changed.
 - A version is expired when today's date is after `valid_until` (the validity date is inclusive). Expired versions are moved to `EXPIRED` and cannot be accepted.
 - The first open of a sent version moves it to `VIEWED`, moves the request to `CUSTOMER_REVIEWING`, and appends one `VIEWED` row to `quotation_actions`. Repeat opens are idempotent.
-- `CHANGE_REQUESTED` requires a customer note of 5–2000 characters.
+- `CHANGE_REQUESTED` requires a customer note of 5–2000 characters or at least one added catalogue item.
 - Task 08 settles quotation/request statuses only. Order creation from an accepted version is Task 09.
 
 Customer decision envelope (`accept`, `reject`, `request-change`):
@@ -3779,17 +3784,25 @@ Required. Customer token.
 
 ```json
 {
-  "customer_note": "Please reduce the delivery fee and confirm the warranty."
+  "customer_note": "Please reduce the delivery fee and confirm the warranty.",
+  "items": [
+    { "product_id": 12, "quantity": 3 }
+  ]
 }
 ```
 
 | Field | Rules |
 | --- | --- |
-| `customer_note` | required string, 5–2000 characters |
+| `customer_note` | optional when `items` is non-empty; required otherwise. String, 5–2000 characters |
+| `items` | optional array, at most 50 lines |
+| `items.*.product_id` | required integer, existing product id |
+| `items.*.quantity` | required integer, at least 1 |
+
+Server-side item rules: the product must be `PUBLISHED` and not `OUT_OF_STOCK`, the quantity must reach the product's minimum order quantity, and the same product may not appear twice in one payload. A product already on the request has its quantity increased by the submitted amount instead of creating a second line; the original snapshot fields (name, specification, display price) are kept. New lines are snapshotted from the current catalogue values.
 
 ### Success response
 
-`200 OK` with the shared customer decision envelope. The version and request move to `CHANGE_REQUESTED`; `customer_note` is stored on a `REQUESTED_CHANGE` action row. Admin can then return the request to `PREPARING_QUOTATION` and send a new version.
+`200 OK` with the shared customer decision envelope. The version and request move to `CHANGE_REQUESTED`; the note (plus a generated list of added items, if any) is stored on a `REQUESTED_CHANGE` action row. Added lines extend the request's item list, so the admin's next quotation version draft pre-fills with them. Admin can then return the request to `PREPARING_QUOTATION` and send a new version.
 
 ### Error responses
 
@@ -3797,7 +3810,9 @@ Required. Customer token.
 | --- | --- | --- |
 | `401` / `403` | Authentication/ability errors | Missing token or non-customer token |
 | `404` | `{"success": false, "message": "Quotation not found."}` | Unknown id or another customer's quotation |
-| `422` | `{"message": "The customer note field is required.", "errors": {"customer_note": ["The customer note field is required."]}}` | Missing or shorter than 5 characters |
+| `422` | `{"message": "The customer note field is required.", "errors": {"customer_note": ["The customer note field is required."]}}` | No note and no items, or a note shorter than 5 characters |
+| `422` | `{"message": "...", "errors": {"items.0.quantity": ["The quantity must be at least 5 for the selected product."]}}` | Item below its minimum order quantity |
+| `422` | `{"message": "...", "errors": {"items.0.product_id": ["The selected product is out of stock."]}}` | Item not published, out of stock, or unknown |
 | `422` | Shared state error | Non-current, superseded, expired, accepted or already-rejected quotation |
 
 ---
@@ -4108,12 +4123,16 @@ No body.
       "required_delivery_date": "2026-10-28",
       "customer_note": "Please include bulk pricing where applicable.",
       "status": "PREPARING_QUOTATION",
+      "source": "customer",
+      "can_edit_items": false,
+      "created_by_admin": null,
       "item_count": 2,
       "assigned_admin": { "id": 4, "name": "Daw Admin" },
       "created_at": "2026-10-20T10:00:00+00:00",
       "updated_at": "2026-10-20T11:00:00+00:00",
       "items": [
         {
+          "id": 501,
           "product_id": 15,
           "supplier_id": 3,
           "product_name_snapshot": "Plastic Chair",
@@ -4121,7 +4140,9 @@ No body.
           "quantity": 3,
           "display_price": 9000,
           "stock_status": "IN_STOCK",
+          "is_manual": false,
           "sku": "CHAIR-001",
+          "unit": "pcs",
           "supplier": { "id": 3, "shop_name": "Yangon Trading" }
         }
       ],
@@ -4157,7 +4178,8 @@ No body.
 
 Notes:
 
-- Request items are immutable snapshots from the customer submission.
+- Request items are immutable snapshots from the customer submission. Requests with `source = "admin"` may still be edited until they reach a terminal status (`can_edit_items = true`).
+- Manual lines (`is_manual = true`, `product_id = null`) have no supplier and are not included in `suppliers[]`.
 - `suppliers[].items` contains the same item objects grouped by supplier.
 - Communications are append-only and newest first.
 - Quotation versions are newest version first; `current_quotation` is the current sent version when one exists.
@@ -4169,6 +4191,126 @@ Notes:
 | `401` | `{"message": "Unauthenticated."}` | Missing/invalid/revoked token |
 | `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Non-admin token |
 | `404` | `{"message": "No query results for model [App\\Models\\QuotationRequest] 31"}` | Unknown request id |
+
+---
+
+## POST /api/v1/admin/quotation-requests
+
+### Task
+
+Task 15 — Admin-created Quotation Request.
+
+### Method / Path
+
+`POST /api/v1/admin/quotation-requests`
+
+### Authentication
+
+Required. Admin token.
+
+### Request
+
+Compile a quotation request for a registered customer from a list the
+customer supplied outside the cart (Viber, phone, paper). Each item is either
+a catalog product (`product_id`) or a free-text manual line (`product_name`).
+
+| Field | Rules | Description |
+| --- | --- | --- |
+| `customer_id` | required, existing active customer | Request owner |
+| `name` | required, string, max 255 | Contact snapshot |
+| `phone` | required, phone format | Contact snapshot |
+| `company_name` | nullable, string, max 255 | Contact snapshot |
+| `email` | nullable, email, max 255 | Contact snapshot |
+| `city` | required, string, max 100 | Delivery snapshot |
+| `township` | nullable, string, max 100 | Delivery snapshot |
+| `delivery_address` | required, string, max 2000 | Delivery snapshot |
+| `landmark` | nullable, string, max 255 | Delivery snapshot |
+| `required_delivery_date` | nullable, date, today or later | Requested delivery |
+| `customer_note` | nullable, string, max 2000 | Note from the customer list |
+| `items` | required, array, 1–200 | Catalog and/or manual lines |
+| `items.*.kind` | nullable, `catalog` or `manual` | Informational |
+| `items.*.product_id` | nullable, existing product | Required for a catalog line |
+| `items.*.product_name` | nullable, string, max 255 | Required for a manual line |
+| `items.*.quantity` | required, integer, min 1 | |
+| `items.*.unit` | nullable, string, max 50 | Manual line unit |
+| `items.*.sku` | nullable, string, max 100 | Manual line reference |
+| `items.*.specification` | nullable, string, max 2000 | Manual line note |
+| `items.*.supplier_id` | nullable, existing supplier | Optional manual-line supplier |
+| `items.*.display_price` | nullable, integer, min 0 | Indicative price (MMK) |
+
+```json
+{
+  "customer_id": 12,
+  "name": "Aung Aung",
+  "phone": "09123456789",
+  "company_name": "Aung Trading Co., Ltd.",
+  "email": "aung@example.com",
+  "city": "Yangon",
+  "township": "Hlaing",
+  "delivery_address": "No. 123, Main Road",
+  "landmark": "Near Thingaha Hotel",
+  "required_delivery_date": "2026-10-28",
+  "customer_note": "Compiled from the customer Viber list.",
+  "items": [
+    { "kind": "catalog", "product_id": 15, "quantity": 4 },
+    { "kind": "manual", "product_name": "Custom steel bracket", "quantity": 2, "unit": "pcs", "display_price": 5000 }
+  ]
+}
+```
+
+### Success response
+
+`201 Created` — the same detail shape as `GET /api/v1/admin/quotation-requests/{quotationRequest}`.
+The request has `status = "NEW"`, `source = "admin"`, `created_by_admin`,
+and immutable item snapshots. Supplying the same catalog product twice is
+rejected with `422`.
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` | `{"message": "Unauthenticated."}` | Missing/invalid/revoked token |
+| `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Non-admin token |
+| `422` | Laravel validation shape | Invalid customer or item line |
+
+---
+
+## POST /api/v1/admin/quotation-requests/{quotationRequest}/items
+
+Append one line to an **admin-authored** request. The service rejects a
+customer-submitted request (`source = "customer"`) and any request already in
+`ACCEPTED`, `REJECTED`, or `CANCELLED` with `422`.
+
+Request fields match one element of the `items` array above (without the
+`items.` prefix). Success: `201` with `data.item`.
+
+## PATCH /api/v1/admin/quotation-requests/{quotationRequest}/items/{item}
+
+Edit one line on an admin-authored request. Every field is optional; send only
+what changed (`quantity`, `display_price`, and for manual lines
+`product_name`, `unit`, `sku`, `supplier_id`). Sending `product_id = null`
+converts a catalog line to a manual line (a `product_name` is then required).
+
+Success: `200` with `data.item`. Every change is written to the audit log.
+
+## DELETE /api/v1/admin/quotation-requests/{quotationRequest}/items/{item}
+
+Remove one line from an admin-authored request. The removed snapshot is
+preserved in the audit log. Success: `200`.
+
+## PATCH /api/v1/admin/quotation-requests/{quotationRequest}/items/{item}/supplier
+
+Attach or clear the supplier routing on a **manual** request line. Works on
+admin-authored requests and customer-submitted requests with manual lines; it
+never changes the customer's item name, quantity or price.
+
+```json
+{ "supplier_id": 3 }
+```
+
+`supplier_id` may be `null`. Catalog lines answer `422` (their supplier comes
+from the product). Success: `200` with `data.item`; audited as
+`quotation_request.item_supplier_updated`.
 
 ---
 
@@ -4440,6 +4582,14 @@ Required. Admin token.
       "delivery_date": "2026-10-25",
       "warranty_note": "6 months",
       "supplier_note": "Confirmed stock"
+    },
+    {
+      "product_id": null,
+      "product_name": "Custom steel bracket",
+      "unit": "pcs",
+      "quantity": 2,
+      "unit_price": 7500,
+      "discount": 0
     }
   ],
   "discount": 0,
@@ -4454,8 +4604,8 @@ Required. Admin token.
 
 Rules:
 
-- `items` required, min 1; each `product_id` must exist and be distinct.
-- `quantity` and `unit_price` required integers, min 1.
+- `items` required, min 1. Each line is either a catalog product (`product_id` must exist and be unique in the payload) or a manual line (`product_id = null` plus `product_name`, optional `unit`/`sku`/`supplier_id`).
+- `quantity` and `unit_price` required integers; `quantity` min 1, `unit_price` min 0.
 - `discount` per line and at quotation level nullable integers, min 0; line discount cannot exceed `quantity × unit_price`.
 - `service_fee_percentage` nullable integer 0–100; when omitted/`null` the current Master Setting default is used.
 - `valid_until` nullable date, today or later; defaults to today + `quotation_validity_days`.
@@ -4471,7 +4621,7 @@ service_fee = round(subtotal × service_fee_percentage / 100)
 total_amount = subtotal − discount + delivery_fee + service_fee
 ```
 
-The new version starts as `DRAFT`, is not current, and snapshots product name, SKU, specification and supplier from the server data.
+The new version starts as `DRAFT`, is not current, and snapshots product name, SKU, specification and supplier from the server data. Manual lines keep the supplied name/unit/SKU and have no product or supplier.
 
 ### Success response
 
@@ -5482,6 +5632,131 @@ Same private receipt stream as the admin route, but the order must belong to the
 
 ---
 
+## POST /api/v1/admin/orders/{order}/invoice
+
+### Task
+
+Task 14 — Order Invoices.
+
+### Specification
+
+- One invoice per confirmed order, issued automatically at supplier confirmation.
+
+### Method / Path
+
+`POST /api/v1/admin/orders/{order}/invoice`
+
+### Authentication
+
+Required. Admin token.
+
+### Behaviour
+
+Issues the invoice for a confirmed order, or returns the existing one. This is the retry path when automatic PDF generation failed. Orders still waiting for supplier confirmation, supplier-unavailable orders and cancelled orders without an invoice answer `422`.
+
+### Success response
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "message": "Invoice generated.",
+  "data": {
+    "order": {
+      "id": 12,
+      "invoice": {
+        "id": 4,
+        "invoice_number": "INV-2026-000012",
+        "status": "ISSUED",
+        "issued_at": "2026-11-29T04:10:00+00:00",
+        "voided_at": null,
+        "total_amount": 21500,
+        "currency": "MMK",
+        "download_available": true
+      }
+    }
+  }
+}
+```
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` / `403` | Authentication/ability errors | Missing token or non-admin token |
+| `404` | Not found | Unknown order id |
+| `422` | `{"errors": {"order": ["An invoice can only be issued for a confirmed order."]}}` | Order was never confirmed or was cancelled before an invoice existed |
+
+---
+
+## GET /api/v1/admin/orders/{order}/invoice/download
+
+### Task
+
+Task 14 — Order Invoices.
+
+### Method / Path
+
+`GET /api/v1/admin/orders/{order}/invoice/download`
+
+### Authentication
+
+Required. Admin token.
+
+### Behaviour
+
+Streams the private invoice PDF as `application/pdf` with an attachment filename of `INV-YYYY-######.pdf`. Cancelled orders keep their invoice downloadable, re-rendered with a `VOID` watermark. The file is regenerated if the stored private file is missing.
+
+### Success response
+
+`200 OK` — binary PDF stream.
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` / `403` | Authentication/ability errors | Missing token or non-admin token |
+| `404` | `{"success": false, "message": "Invoice not found."}` | No invoice has been issued for this order |
+
+---
+
+## GET /api/v1/customer/orders/{order}/invoice/download
+
+### Task
+
+Task 14 — Order Invoices.
+
+### Specification
+
+- Customer can only view their own order documents.
+
+### Method / Path
+
+`GET /api/v1/customer/orders/{order}/invoice/download`
+
+### Authentication
+
+Required. Customer token.
+
+### Behaviour
+
+Same private invoice stream as the admin route, but the order must belong to the authenticated customer. A foreign order id answers `404` so ids cannot be probed. The invoice must already have been issued at supplier confirmation.
+
+### Success response
+
+`200 OK` — binary PDF stream.
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` / `403` | Authentication/ability errors | Missing or non-customer token |
+| `404` | `{"success": false, "message": "Order not found."}` | Order belongs to another customer or does not exist |
+| `404` | `{"success": false, "message": "Invoice not found."}` | The order has no issued invoice |
+
+---
+
 ## GET /api/v1/notifications
 
 ### Task
@@ -5492,7 +5767,7 @@ Task 11 — Email and In-App Notifications.
 
 - Database-backed in-app notifications (`notifications` table).
 - API returns only the authenticated recipient's notifications.
-- API supports unread count, paginated list and mark-as-read.
+- API supports unread count, paginated list, mark-as-read, delete and bulk delete.
 
 ### Method / Path
 
@@ -5651,6 +5926,108 @@ Marks one notification as read and stamps `read_at`. The call is idempotent: an 
     },
     "unread_count": 2
   }
+}
+```
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` | Authentication error | Missing or invalid token |
+| `404` | `{"success": false, "message": "Notification not found."}` | Notification belongs to another recipient or does not exist |
+
+---
+
+## DELETE /api/v1/notifications
+
+### Task
+
+Task 11 — Email and In-App Notifications.
+
+### Specification
+
+- Notification center supports selecting several notifications and deleting them together.
+
+### Method / Path
+
+`DELETE /api/v1/notifications?ids[]=12&ids[]=15`
+
+### Authentication
+
+Required. Customer or Admin token.
+
+### Request
+
+| Query | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `ids` | integer[] | Yes | 1–100 notification ids; ids owned by another recipient are ignored |
+
+### Behaviour
+
+Deletes every listed notification owned by the token holder in one statement and returns the updated unread count. Ids that belong to another recipient, or no longer exist, are skipped instead of failing the batch, so a stale selection cannot block the rest.
+
+### Success response
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "deleted": 2,
+    "unread_count": 1
+  },
+  "message": "Notifications deleted."
+}
+```
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` | Authentication error | Missing or invalid token |
+| `422` | Validation error | `ids` missing, empty, or more than 100 entries |
+
+---
+
+## DELETE /api/v1/notifications/{notification}
+
+### Task
+
+Task 11 — Email and In-App Notifications.
+
+### Specification
+
+- Notification center lets the recipient remove a notification.
+
+### Method / Path
+
+`DELETE /api/v1/notifications/{notification}`
+
+### Authentication
+
+Required. Customer or Admin token; the notification must belong to the token holder.
+
+### Request
+
+No body.
+
+### Behaviour
+
+Deletes one notification owned by the token holder and returns the updated unread count. A notification owned by another recipient answers `404` so ids cannot be probed. Deleting the same notification twice also answers `404`.
+
+### Success response
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "deleted_id": 12,
+    "unread_count": 1
+  },
+  "message": "Notification deleted."
 }
 ```
 
@@ -6036,6 +6413,24 @@ There is intentionally no Admin create/update/delete route for customers: regist
 | --- | --- | --- |
 | `401` / `403` | Authentication/ability errors | Missing token or non-admin token |
 | `422` | Validation error | Unknown `status` / `customer_type` or `per_page` out of range |
+
+---
+
+## GET /api/v1/admin/customers/{customer}
+
+### Task
+
+Task 15 — Admin-created Quotation Request.
+
+### Purpose
+
+Read-only profile plus saved addresses used to prefill an admin-compiled
+quotation request. Still no Admin write route for customer data.
+
+`200 OK` returns `data.customer` with `id`, `name`, `phone`, `email`,
+`company_name`, `customer_type`, `status`, and `addresses[]` where each address
+has `id`, `contact_name`, `phone`, `city`, `township`, `ward`, `street`,
+`building_no`, `landmark`, `full_address`, `is_default`.
 
 ---
 

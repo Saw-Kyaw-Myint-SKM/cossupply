@@ -29,7 +29,7 @@ class EmailLogResource extends JsonResource
             'status' => $this->status,
             'sent_at' => $this->sent_at?->toIso8601String(),
             'error_message' => $this->error_message,
-            'resendable' => EmailType::tryFrom($this->email_type) !== null,
+            'resendable' => EmailType::tryFrom((string) $this->email_type)?->isResendable() ?? false,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

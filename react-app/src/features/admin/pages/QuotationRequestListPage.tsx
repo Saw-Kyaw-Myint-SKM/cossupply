@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { FiEye } from 'react-icons/fi';
 import {
   Alert,
   EmptyState,
@@ -35,6 +36,9 @@ import {
 } from '../api/quotationAdminApi';
 
 const PER_PAGE = 15;
+
+const iconLinkClass =
+  'inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 motion-safe:transition-colors';
 
 type AssignmentFilter = '' | 'unassigned' | 'mine';
 
@@ -119,9 +123,14 @@ export default function QuotationRequestListPage() {
         title="Quotation requests"
         description="Process customer requests, contact suppliers, and send versioned final quotations."
         action={
-          <Link to="/admin/dashboard" className={secondaryButtonClass}>
-            Admin dashboard
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/admin/quotation-requests/new" className={primaryButtonClass}>
+              New quotation request
+            </Link>
+            <Link to="/admin/dashboard" className={secondaryButtonClass}>
+              Admin dashboard
+            </Link>
+          </div>
         }
       />
 
@@ -223,7 +232,7 @@ export default function QuotationRequestListPage() {
           hint={
             hasFilters
               ? 'Try a different status, assignment, or search term.'
-              : 'Requests submitted by signed-in customers will appear here.'
+              : 'Customer requests and admin-compiled requests will appear here.'
           }
         />
       ) : requests ? (
@@ -254,6 +263,11 @@ export default function QuotationRequestListPage() {
                           <p className="text-xs text-gray-500">{request.company_name}</p>
                         ) : null}
                         <p className="text-xs text-gray-500">{request.phone}</p>
+                        {request.source === 'admin' ? (
+                          <p className="mt-1 inline-flex rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-primary">
+                            Admin-created
+                          </p>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={request.status} />
@@ -275,9 +289,11 @@ export default function QuotationRequestListPage() {
                           primary={
                             <Link
                               to={`/admin/quotation-requests/${request.id}`}
-                              className={linkClass}
+                              className={iconLinkClass}
+                              aria-label={`Open ${request.quotation_number}`}
+                              title={`Open ${request.quotation_number}`}
                             >
-                              Open
+                              <FiEye aria-hidden="true" className="h-4 w-4" />
                             </Link>
                           }
                         />
@@ -306,6 +322,11 @@ export default function QuotationRequestListPage() {
                     <span className="block text-gray-700">{request.customer_name}</span>
                     {request.company_name ? <span className="block">{request.company_name}</span> : null}
                     <span className="block">{request.phone}</span>
+                    {request.source === 'admin' ? (
+                      <span className="mt-1 inline-flex rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-primary">
+                        Admin-created
+                      </span>
+                    ) : null}
                   </>
                 }
                 badges={<StatusBadge status={request.status} />}

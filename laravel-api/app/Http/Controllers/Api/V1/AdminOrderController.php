@@ -18,6 +18,7 @@ use App\Models\Admin;
 use App\Models\Order;
 use App\Services\Order\CashCollectionService;
 use App\Services\Order\OrderDeliveryService;
+use App\Services\Order\OrderInvoiceService;
 use App\Services\Order\OrderWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class AdminOrderController extends Controller
         private readonly OrderWorkflowService $workflow,
         private readonly OrderDeliveryService $deliveries,
         private readonly CashCollectionService $cash,
+        private readonly OrderInvoiceService $invoices,
     ) {}
 
     /**
@@ -250,6 +252,40 @@ class AdminOrderController extends Controller
     }
 
     /**
+     * Issue or regenerate the private order invoice.
+     */
+    public function generateInvoice(Request $request, Order $order): JsonResponse
+    {
+        /** @var Admin $admin */
+        $admin = $request->user();
+
+        $this->invoices->issueFor($order, $admin, $request->ip());
+
+        return $this->successResponse(
+            ['order' => new OrderDetailResource($this->loadDetail($order))],
+            'Invoice generated.',
+        );
+    }
+
+    /**
+     * Download the private order invoice.
+     */
+    public function downloadInvoice(Order $order): StreamedResponse|JsonResponse
+    {
+        $invoice = $this->invoices->download($order);
+
+        if ($invoice === null) {
+            return $this->notFoundResponse('Invoice not found.');
+        }
+
+        return Storage::disk('local')->download(
+            $invoice['path'],
+            $invoice['file_name'],
+            ['Content-Type' => 'application/pdf'],
+        );
+    }
+
+    /**
      * Load every relation the order detail renders.
      */
     private function loadDetail(Order $order): Order
@@ -257,8 +293,10 @@ class AdminOrderController extends Controller
         return $order->loadCount('items')->load([
             'quotation',
             'items.supplier',
+            'items.product',
             'deliveries',
             'cashPayment',
+            'invoice',
             'statusHistories' => fn ($query) => $query->orderBy('id'),
         ]);
     }

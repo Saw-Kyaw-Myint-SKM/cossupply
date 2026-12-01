@@ -108,6 +108,13 @@
 
 > MVP တွင် partial delivery မခွင့်ပြုရ။
 
+## 9.1 Invoice Status
+
+| Status | အဓိပ္ပာယ် |
+|---|---|
+| `ISSUED` | Supplier confirmation အောင်မြင်ချိန်တွင် ငွေတောင်းခံလွှာ ထုတ်ပေးပြီးသည်။ |
+| `VOID` | Order ပယ်ဖျက်သဖြင့် ငွေတောင်းခံလွှာကို ပယ်ဖျက်မှတ်တမ်းတင်ထားသည်။ စာရွက်ကို ကြည့်/ဒေါင်းလုဒ် ရနိုင်ဆဲ။ |
+
 ## 10. Valid State Transitions
 
 ### Quotation Request

@@ -10,7 +10,7 @@
  *   POST /customer/quotation-requests/{id}/view
  *   POST /customer/quotations/{quotationId}/accept
  *   POST /customer/quotations/{quotationId}/reject
- *   POST /customer/quotations/{quotationId}/change-request
+ *   POST /customer/quotations/{quotationId}/request-change
  *
  * The POST body carries only products already in the buyer's authenticated
  * cart (`product_id`, optional `variant_id`, `quantity`) plus
@@ -33,13 +33,15 @@ export type { PaginationMeta };
 export type QuotationRequestStatus = string;
 
 export interface QuotationRequestItem {
-  product_id: number;
+  /** Null when an Admin compiled the line as a free-text manual item. */
+  product_id: number | null;
   supplier_id?: number | null;
   product_name_snapshot: string;
   specification_snapshot: string | null;
   quantity: number;
   display_price: number;
   stock_status: string | null;
+  is_manual?: boolean;
   /** Present when the backend eager-loads the product relation. */
   sku?: string | null;
   /** Product unit from the eager-loaded product relation. */
@@ -62,8 +64,19 @@ export interface QuotationRequest {
   items: QuotationRequestItem[];
 }
 
+export type QuotationRequestItemInput =
+  | { product_id: number; variant_id?: number; quantity: number }
+  | {
+      product_id?: null;
+      product_name: string;
+      quantity: number;
+      unit?: string;
+      sku?: string;
+      specification?: string;
+    };
+
 export interface QuotationRequestInput {
-  items: Array<{ product_id: number; variant_id?: number; quantity: number }>;
+  items: QuotationRequestItemInput[];
   name: string;
   phone: string;
   company_name?: string;
@@ -393,19 +406,35 @@ export async function rejectQuotation(
 }
 
 /**
- * POST /customer/quotations/{quotationId}/change-request — the note is
- * required. The UI validates before calling; the server returns 422 when it is
- * empty. The trimmed note is what the customer actually meant to send.
+ * One catalogue line the customer adds when asking for a revision.
+ */
+export interface QuotationChangeItemInput {
+  product_id: number;
+  quantity: number;
+}
+
+/**
+ * POST /customer/quotations/{quotationId}/request-change — the note or the
+ * added items (or both) are required. The UI validates before calling; the
+ * server returns 422 when both are empty. A product already on the request has
+ * its quantity increased by the server.
  */
 export async function requestQuotationChange(
   quotationId: number,
   customerNote: string,
+  items: QuotationChangeItemInput[] = [],
 ): Promise<ApiResponse<QuotationMutationResult>> {
+  const note = customerNote.trim();
+  const body: { customer_note?: string; items?: QuotationChangeItemInput[] } = {};
+
+  if (note !== '') body.customer_note = note;
+  if (items.length > 0) body.items = items;
+
   return apiRequest<QuotationMutationResult>(
-    `/customer/quotations/${quotationId}/change-request`,
+    `/customer/quotations/${quotationId}/request-change`,
     {
       method: 'POST',
-      body: JSON.stringify({ customer_note: customerNote.trim() }),
+      body: JSON.stringify(body),
     },
   );
 }

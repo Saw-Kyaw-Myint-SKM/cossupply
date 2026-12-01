@@ -59,3 +59,22 @@ export async function updateCustomerProfile(
     }),
   });
 }
+
+export interface CustomerPasswordInput {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
+}
+
+/**
+ * PUT /customer/profile/password — change the password after proving the
+ * current one. Other devices are signed out by the server.
+ */
+export async function changeCustomerPassword(
+  input: CustomerPasswordInput,
+): Promise<ApiResponse<unknown>> {
+  return apiRequest<unknown>('/customer/profile/password', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}

@@ -9,6 +9,7 @@ use App\Models\Notification;
 use App\Models\Order;
 use App\Models\Quotation;
 use App\Models\QuotationRequest;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Writes database-backed in-app notifications for Customers and Admins
@@ -21,6 +22,10 @@ use App\Models\QuotationRequest;
  */
 class NotificationService
 {
+    public function __construct(
+        private readonly EmailNotificationService $emails,
+    ) {}
+
     public function quotationRequested(QuotationRequest $request, Customer $customer): void
     {
         $this->notifyCustomer(
@@ -50,6 +55,9 @@ class NotificationService
                 'quotation_request_id' => $request->id,
                 'quotation_number' => $request->quotation_number,
             ],
+            sendEmail: true,
+            emailRelated: $request,
+            emailActionPath: 'quotation-requests/'.$request->id,
         );
     }
 
@@ -116,6 +124,9 @@ class NotificationService
                 'order_id' => $order->id,
                 'order_number' => $order->order_number,
             ],
+            sendEmail: true,
+            emailRelated: $order,
+            emailActionPath: 'orders/'.$order->id,
         );
 
         $this->notifyActiveAdmins(
@@ -202,6 +213,9 @@ class NotificationService
                 'quotation_request_id' => $quotation->quotation_request_id,
                 'customer_note' => $note,
             ],
+            sendEmail: true,
+            emailRelated: $quotation,
+            emailActionPath: 'quotation-requests/'.$quotation->quotation_request_id,
         );
     }
 
@@ -397,14 +411,44 @@ class NotificationService
         string $title,
         string $message,
         array $data = [],
+        bool $sendEmail = false,
+        ?Model $emailRelated = null,
+        ?string $emailActionPath = null,
     ): void {
         Admin::query()
             ->where('status', 'active')
             ->orderBy('id')
             ->get()
-            ->each(function (Admin $admin) use ($type, $title, $message, $data): void {
+            ->each(function (Admin $admin) use (
+                $type,
+                $title,
+                $message,
+                $data,
+                $sendEmail,
+                $emailRelated,
+                $emailActionPath,
+            ): void {
                 $this->notifyAdmin($admin, $type, $title, $message, $data);
+
+                if ($sendEmail && $emailRelated !== null && $emailActionPath !== null) {
+                    $this->emails->sendAdminAlert(
+                        $admin,
+                        $title,
+                        $message,
+                        $emailRelated,
+                        $this->adminUrl($emailActionPath),
+                    );
+                }
             });
+    }
+
+    /**
+     * Build the absolute admin link used by operational alert emails.
+     */
+    private function adminUrl(string $path): string
+    {
+        return rtrim((string) config('app.frontend_url', 'http://localhost:5173'), '/')
+            .'/admin/'.ltrim($path, '/');
     }
 
     /**

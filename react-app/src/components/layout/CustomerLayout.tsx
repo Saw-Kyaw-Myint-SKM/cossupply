@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  FiBell,
   FiFileText,
   FiShoppingBag,
   FiShoppingCart,
@@ -14,6 +15,7 @@ import { useAuth } from '../../lib/auth-context';
 import logo from '../../assets/logo.png';
 import { AccountMenu } from './AccountMenu';
 import { AreaSwitch } from './AreaSwitch';
+import { NotificationBell } from '../../features/notifications/components/NotificationBell';
 import { useI18n, type TranslationKey } from '../../lib/i18n-context';
 
 interface NavItem {
@@ -26,11 +28,18 @@ const NAV_LINKS: NavItem[] = [
   { to: '/dashboard', icon: <FiHome />, label: 'dashboard' },
   { to: '/quotations', icon: <FiFileText />, label: 'quotations' },
   { to: '/orders', icon: <FiShoppingBag />, label: 'orders' },
+  { to: '/profile', icon: <FiUser />, label: 'profile' },
+  { to: '/notifications', icon: <FiBell />, label: 'notifications' },
 ];
 
-/** One-tap mobile navigation; the sidebar stays for profile and logout. */
+/**
+ * One-tap mobile navigation; the sidebar stays for profile and logout.
+ * Notifications stay out of the four-slot bottom bar because the header bell
+ * already opens the same page from every screen, and profile stays in the
+ * drawer so the four primary destinations keep their room.
+ */
 const MOBILE_LINKS: NavItem[] = [
-  ...NAV_LINKS,
+  ...NAV_LINKS.filter((link) => link.to !== '/notifications' && link.to !== '/profile'),
   { to: '/', icon: <FiShoppingCart />, label: 'shop' },
 ];
 
@@ -52,7 +61,11 @@ export function CustomerLayout() {
     ? t('quotations')
     : location.pathname.startsWith('/orders')
       ? t('orders')
-      : t('dashboard');
+      : location.pathname.startsWith('/profile')
+        ? t('profile')
+        : location.pathname.startsWith('/notifications')
+          ? t('notifications')
+          : t('dashboard');
 
   const handleLogout = () => {
     logout();
@@ -167,6 +180,7 @@ export function CustomerLayout() {
             </p>
             <p className="truncate text-xs text-gray-500 md:hidden">{user?.name}</p>
           </div>
+          <NotificationBell />
           <AccountMenu
             name={user?.name ?? t('account')}
             detail={user?.phone}

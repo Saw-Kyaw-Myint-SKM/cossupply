@@ -30,6 +30,7 @@ class CustomerQuotationService
         private readonly StatusTransitionService $statuses,
         private readonly OrderConversionService $orders,
         private readonly NotificationService $notifications,
+        private readonly QuotationItemSnapshotService $itemSnapshots,
     ) {}
 
     /**
@@ -222,20 +223,26 @@ class CustomerQuotationService
     }
 
     /**
-     * Ask Admin to revise the current quotation. The customer note is
-     * mandatory and travels with the action record.
+     * Ask Admin to revise the current quotation.
      *
-     * @return array{quotation: Quotation, quotation_request: QuotationRequest}
+     * The note is optional when the customer adds at least one catalogue
+     * line; the added lines extend the request item list so the sales team's
+     * next version draft picks them up. A product already on the request has
+     * its quantity increased instead of being duplicated.
+     *
+     * @param  array<int, array{product_id: int, quantity: int}>  $items
+     * @return array{quotation: Quotation, quotation_request: QuotationRequest, change_note: string}
      */
     public function requestChange(
         Customer $customer,
         Quotation $quotation,
         string $note,
+        array $items = [],
         ?string $ip = null,
     ): array {
         $this->expireIfNeeded($quotation);
 
-        $result = DB::transaction(function () use ($customer, $quotation, $note, $ip): array {
+        $result = DB::transaction(function () use ($customer, $quotation, $note, $items, $ip): array {
             [$version, $request] = $this->lockVersionAndRequest($quotation);
 
             $this->assertOwnedBy($customer, $request);
@@ -251,10 +258,13 @@ class CustomerQuotationService
 
             $this->moveRequestTo($request, QuotationRequestStatus::CHANGE_REQUESTED);
 
+            $summaries = $this->itemSnapshots->append($request, $items, true);
+            $changeNote = $this->changeRequestNote($note, $summaries);
+
             $this->recordAction(
                 $version,
                 QuotationActionEnum::REQUESTED_CHANGE,
-                trim($note),
+                $changeNote,
                 $ip,
                 $customer,
             );
@@ -262,12 +272,40 @@ class CustomerQuotationService
             return [
                 'quotation' => $version->fresh(['items.supplier']),
                 'quotation_request' => $request->refresh(),
+                'change_note' => $changeNote,
             ];
         });
 
-        $this->notifications->quotationChangeRequested($result['quotation'], $customer, trim($note));
+        $this->notifications->quotationChangeRequested(
+            $result['quotation'],
+            $customer,
+            $result['change_note'],
+        );
 
         return $result;
+    }
+
+    /**
+     * Combine the customer's note with the lines added in the same action so
+     * the admin action history and notification explain what changed.
+     *
+     * @param  list<string>  $summaries
+     */
+    private function changeRequestNote(string $note, array $summaries): string
+    {
+        $note = trim($note);
+
+        if ($summaries === []) {
+            return $note;
+        }
+
+        $list = collect($summaries)
+            ->map(fn (string $line): string => '- '.$line)
+            ->implode("\n");
+
+        $added = "Added items:\n".$list;
+
+        return $note !== '' ? $note."\n\n".$added : $added;
     }
 
     /**

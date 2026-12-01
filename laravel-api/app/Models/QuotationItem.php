@@ -23,10 +23,13 @@ class QuotationItem extends Model
         'product_id',
         'supplier_id',
         'product_name_snapshot',
+        'sku_snapshot',
+        'unit_snapshot',
         'specification_snapshot',
         'quantity',
         'display_price',
         'stock_status',
+        'is_manual',
     ];
 
     /**
@@ -40,6 +43,7 @@ class QuotationItem extends Model
             'quantity' => 'integer',
             'display_price' => 'integer',
             'stock_status' => StockStatus::class,
+            'is_manual' => 'boolean',
         ];
     }
 

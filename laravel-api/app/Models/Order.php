@@ -115,6 +115,14 @@ class Order extends Model
     }
 
     /**
+     * The invoice issued when the supplier confirmed the order.
+     */
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(OrderInvoice::class);
+    }
+
+    /**
      * The order status change trail.
      */
     public function statusHistories(): HasMany

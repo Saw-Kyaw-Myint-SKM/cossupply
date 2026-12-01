@@ -1,50 +1,51 @@
 @extends('emails.layout')
 
-@section('content')
-    <p style="margin:0 0 12px;">Dear {{ $quotation->quotationRequest?->customer_name ?? 'Customer' }},</p>
+@section('preheader')
+    Quotation {{ $quotation->quotation_number }} from CoSupply is ready to review.
+@endsection
 
-    <p style="margin:0 0 16px;">
-        Please find attached quotation <strong>{{ $quotation->quotation_number }}</strong>
-        (version {{ $quotation->version }}) from CoSupply.
+@section('content')
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#008ecc;">
+        Quotation {{ $quotation->quotation_number }} &middot; Version {{ $quotation->version }}
     </p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-top:1px dashed #d1d5db;">
+    <h1 style="margin:0 0 12px;font-size:25px;line-height:1.25;font-weight:800;letter-spacing:-0.4px;color:#1a1a1a;">
+        Your quotation is ready
+    </h1>
+
+    <p style="margin:0 0 18px;color:#5c5c5c;">
+        Dear {{ $quotation->quotationRequest?->customer_name ?? 'Customer' }}, thank you for your request.
+        Your quotation is ready. Open it to review the items, pricing, validity and payment terms.
+    </p>
+
+    @if ($quotation->admin_note)
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;background:#f0f8fd;border-left:3px solid #008ecc;border-radius:0 8px 8px 0;">
+            <tr>
+                <td style="padding:14px 16px;font-size:13px;line-height:1.6;color:#1a1a1a;">
+                    <div style="margin-bottom:3px;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#008ecc;">A note from our team</div>
+                    {!! nl2br(e($quotation->admin_note)) !!}
+                </td>
+            </tr>
+        </table>
+    @endif
+
+    {{-- Single call to action --}}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 0;">
         <tr>
-            <td style="padding:6px 0;color:#4b5563;">Subtotal</td>
-            <td align="right" style="padding:6px 0;">{{ number_format($quotation->subtotal) }} MMK</td>
-        </tr>
-        <tr>
-            <td style="padding:6px 0;color:#4b5563;">Discount</td>
-            <td align="right" style="padding:6px 0;">{{ number_format($quotation->discount) }} MMK</td>
-        </tr>
-        <tr>
-            <td style="padding:6px 0;color:#4b5563;">Delivery fee</td>
-            <td align="right" style="padding:6px 0;">{{ number_format($quotation->delivery_fee) }} MMK</td>
-        </tr>
-        <tr>
-            <td style="padding:6px 0;color:#4b5563;">Service fee ({{ $quotation->service_fee_percentage }}%)</td>
-            <td align="right" style="padding:6px 0;">{{ number_format($quotation->service_fee) }} MMK</td>
-        </tr>
-        <tr>
-            <td style="padding:10px 0;border-top:1px solid #d1d5db;font-weight:700;">Total (COD)</td>
-            <td align="right" style="padding:10px 0;border-top:1px solid #d1d5db;font-weight:700;">
-                {{ number_format($quotation->total_amount) }} MMK
+            <td align="center">
+                <a href="{{ $ctaUrl }}" style="display:inline-block;background:#008ecc;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:7px;">
+                    View quotation details
+                </a>
             </td>
         </tr>
     </table>
 
-    <p style="margin:16px 0 0;color:#4b5563;">
-        Valid until <strong>{{ $quotation->valid_until?->format('d M Y') ?? '-' }}</strong>.<br>
-        Payment terms: {{ $quotation->payment_terms }}
+    <p style="margin:12px 0 0;text-align:center;font-size:12px;line-height:1.6;color:#8c8c8c;">
+        The full quotation is also attached as a PDF for your records.
     </p>
 
-    @if ($quotation->admin_note)
-        <p style="margin:16px 0 0;padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;">
-            <strong>Note:</strong> {{ $quotation->admin_note }}
-        </p>
-    @endif
-
-    <p style="margin:20px 0 0;">Open your CoSupply account to review and accept the quotation.</p>
-
-    <p style="margin:20px 0 0;">Thank you,<br>CoSupply</p>
+    <p style="margin:22px 0 0;color:#5c5c5c;">
+        Thank you,<br>
+        <strong style="color:#1a1a1a;">CoSupply</strong>
+    </p>
 @endsection

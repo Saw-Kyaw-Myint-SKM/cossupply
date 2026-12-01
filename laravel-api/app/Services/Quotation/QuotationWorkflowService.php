@@ -632,7 +632,10 @@ class QuotationWorkflowService
      */
     private function prepareVersion(array $data): array
     {
-        $productIds = collect($data['items'])->pluck('product_id')->map(fn ($id): int => (int) $id);
+        $productIds = collect($data['items'])
+            ->pluck('product_id')
+            ->filter(fn ($id): bool => $id !== null)
+            ->map(fn ($id): int => (int) $id);
         $products = Product::query()
             ->with('supplier')
             ->whereIn('id', $productIds)
@@ -668,23 +671,53 @@ class QuotationWorkflowService
         $items = [];
 
         foreach ($data['items'] as $index => $item) {
-            $product = $products->get((int) $item['product_id']);
+            $productId = isset($item['product_id']) && $item['product_id'] !== null
+                ? (int) $item['product_id']
+                : null;
+            $product = $productId !== null ? $products->get($productId) : null;
 
-            if ($product === null) {
+            if ($productId !== null && $product === null) {
                 throw ValidationException::withMessages([
                     "items.{$index}.product_id" => ['The selected product no longer exists.'],
                 ]);
             }
 
+            if ($product !== null) {
+                $name = $product->name_en ?? $product->name_mm;
+                $sku = $product->sku;
+                $unit = $product->unit;
+                $supplierId = $product->supplier_id;
+                $specification = $product->specification;
+            } else {
+                $name = trim((string) ($item['product_name'] ?? ''));
+
+                if ($name === '') {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.product_name" => ['Enter a product name for the manual line.'],
+                    ]);
+                }
+
+                $sku = isset($item['sku']) && trim((string) $item['sku']) !== ''
+                    ? trim((string) $item['sku'])
+                    : null;
+                $unit = isset($item['unit']) && trim((string) $item['unit']) !== ''
+                    ? trim((string) $item['unit'])
+                    : null;
+                $supplierId = isset($item['supplier_id']) && $item['supplier_id'] !== null
+                    ? (int) $item['supplier_id']
+                    : null;
+                $specification = null;
+            }
+
             $priced = $totals['items'][$index];
 
             $items[] = [
-                'product_id' => $product->id,
-                'supplier_id' => $product->supplier_id,
-                'product_name_snapshot' => $product->name_en ?? $product->name_mm,
-                'sku_snapshot' => $product->sku,
-                'unit_snapshot' => $product->unit,
-                'specification_snapshot' => $product->specification,
+                'product_id' => $product?->id,
+                'supplier_id' => $supplierId,
+                'product_name_snapshot' => $name,
+                'sku_snapshot' => $sku,
+                'unit_snapshot' => $unit,
+                'specification_snapshot' => $specification,
                 'quantity' => $priced['quantity'],
                 'unit_price' => $priced['unit_price'],
                 'discount' => $priced['discount'],

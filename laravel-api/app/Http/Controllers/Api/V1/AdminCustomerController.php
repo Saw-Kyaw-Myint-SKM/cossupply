@@ -66,4 +66,39 @@ class AdminCustomerController extends Controller
             'customer_types' => ['individual', 'business'],
         ]);
     }
+
+    /**
+     * Profile and saved addresses used to prefill an admin-compiled
+     * quotation request. Still read-only: the Admin never writes customer
+     * profile data.
+     */
+    public function show(Customer $customer): JsonResponse
+    {
+        $customer->load(['addresses' => fn ($query) => $query->orderByDesc('is_default')->orderBy('id')]);
+
+        return $this->successResponse([
+            'customer' => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'phone' => $customer->phone,
+                'email' => $customer->email,
+                'company_name' => $customer->company_name,
+                'customer_type' => $customer->customer_type,
+                'status' => $customer->status,
+                'addresses' => $customer->addresses->map(fn ($address): array => [
+                    'id' => $address->id,
+                    'contact_name' => $address->contact_name,
+                    'phone' => $address->phone,
+                    'city' => $address->city,
+                    'township' => $address->township,
+                    'ward' => $address->ward,
+                    'street' => $address->street,
+                    'building_no' => $address->building_no,
+                    'landmark' => $address->landmark,
+                    'full_address' => $address->full_address,
+                    'is_default' => (bool) $address->is_default,
+                ])->all(),
+            ],
+        ]);
+    }
 }

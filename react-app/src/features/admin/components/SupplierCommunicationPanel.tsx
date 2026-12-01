@@ -188,7 +188,7 @@ export default function SupplierCommunicationPanel({
 
       <ul className="divide-y divide-rule">
         {group.items.map((item) => (
-          <li key={`${supplier.id}-${item.product_id}`} className="flex items-start gap-3 px-5 py-3.5">
+          <li key={item.id} className="flex items-start gap-3 px-5 py-3.5">
             <img
               src={item.photo_url ?? FALLBACK_THUMB}
               alt=""

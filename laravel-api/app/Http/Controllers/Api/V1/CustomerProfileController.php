@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\UpdateCustomerPasswordRequest;
 use App\Http\Requests\Api\V1\UpdateCustomerProfileRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
@@ -42,6 +44,28 @@ class CustomerProfileController extends Controller
             ['customer' => $this->profile($customer)],
             'Profile updated successfully.',
         );
+    }
+
+    /**
+     * Change the authenticated customer's password. The current password is
+     * verified by the form request; every other session token is revoked so a
+     * stolen token cannot outlive the change.
+     */
+    public function updatePassword(UpdateCustomerPasswordRequest $request): JsonResponse
+    {
+        $customer = $request->user();
+        $currentToken = $customer->currentAccessToken();
+
+        $customer->update([
+            'password' => Hash::make($request->validated('password')),
+        ]);
+
+        // Keep the session that made the change, drop all other devices.
+        $customer->tokens()
+            ->when($currentToken, fn ($query) => $query->whereKeyNot($currentToken->getKey()))
+            ->delete();
+
+        return $this->successResponse(null, 'Password updated successfully.');
     }
 
     /**

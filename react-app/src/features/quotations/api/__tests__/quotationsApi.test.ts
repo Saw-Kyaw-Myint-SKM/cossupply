@@ -466,11 +466,34 @@ describe('requestQuotationChange', () => {
     await requestQuotationChange(7, '  Please change quantity to 10  ');
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/customer/quotations/7/change-request'),
+      expect.stringContaining('/customer/quotations/7/request-change'),
       expect.objectContaining({ method: 'POST' }),
     );
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
       customer_note: 'Please change quantity to 10',
+    });
+  });
+
+  it('sends added items and omits an empty note', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ success: true, data: { quotation: {}, request: {} } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await requestQuotationChange(7, '   ', [
+      { product_id: 12, quantity: 3 },
+      { product_id: 13, quantity: 1 },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/customer/quotations/7/request-change'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      items: [
+        { product_id: 12, quantity: 3 },
+        { product_id: 13, quantity: 1 },
+      ],
     });
   });
 

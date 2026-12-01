@@ -10,6 +10,7 @@ use App\Http\Traits\PaginationMeta;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Services\Order\CashCollectionService;
+use App\Services\Order\OrderInvoiceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -30,6 +31,7 @@ class CustomerOrderController extends Controller
 
     public function __construct(
         private readonly CashCollectionService $cash,
+        private readonly OrderInvoiceService $invoices,
     ) {}
 
     /**
@@ -79,8 +81,10 @@ class CustomerOrderController extends Controller
         $order->loadCount('items')->load([
             'quotation',
             'items.supplier',
+            'items.product',
             'deliveries',
             'cashPayment',
+            'invoice',
             'statusHistories' => fn ($query) => $query->orderBy('id'),
         ]);
 
@@ -108,6 +112,31 @@ class CustomerOrderController extends Controller
         return Storage::disk('local')->download(
             $receipt['path'],
             $receipt['file_name'],
+            ['Content-Type' => 'application/pdf'],
+        );
+    }
+
+    /**
+     * Download the private invoice for an order owned by the customer.
+     */
+    public function downloadInvoice(Request $request, Order $order): StreamedResponse|JsonResponse
+    {
+        /** @var Customer $customer */
+        $customer = $request->user();
+
+        if ($order->customer_id !== $customer->id) {
+            return $this->notFoundResponse('Order not found.');
+        }
+
+        $invoice = $this->invoices->download($order);
+
+        if ($invoice === null) {
+            return $this->notFoundResponse('Invoice not found.');
+        }
+
+        return Storage::disk('local')->download(
+            $invoice['path'],
+            $invoice['file_name'],
             ['Content-Type' => 'application/pdf'],
         );
     }

@@ -79,14 +79,26 @@ FILESYSTEM_DISK=local
 QUEUE_CONNECTION=sync
 
 MAIL_MAILER=smtp
-MAIL_HOST=<smtp_host>
-MAIL_PORT=587
-MAIL_SCHEME=null                 # STARTTLS on 587; use "smtps" for implicit TLS
-MAIL_USERNAME=<smtp_user>
-MAIL_PASSWORD=<smtp_password>
-MAIL_FROM_ADDRESS=no-reply@cosupplymm.com
+MAIL_HOST=cosupplymm.com         # cPanel mail server hostname
+MAIL_PORT=465                    # 465 = implicit TLS; use 587 for STARTTLS
+MAIL_SCHEME=null                 # null picks smtps on 465, smtp on 587
+MAIL_USERNAME=info@cosupplymm.com
+MAIL_PASSWORD=<mailbox_password>
+MAIL_FROM_ADDRESS=info@cosupplymm.com
 MAIL_FROM_NAME="CoSupply"
 ```
+
+Transactional email rules:
+
+- `MAIL_FROM_ADDRESS` **must** equal `MAIL_USERNAME`. cPanel rejects a
+  different sender with `550 Sender address rejected`, and the API also sets
+  `From`/`Reply-To` explicitly to that mailbox.
+- Use the full mailbox address as `MAIL_USERNAME` (`info@cosupplymm.com`), not
+  the bare cPanel account name.
+- Quotation email links use `FRONTEND_URL`. When it is a comma-separated CORS
+  list, only the first entry is used as the public origin.
+- Check the layout without sending: `php artisan email:preview <quotation-id>`
+  writes `storage/app/preview/quotation-<id>.html`.
 
 Secret handling:
 
@@ -132,7 +144,7 @@ value manually.
 
 The public catalog images and supplier logos live on the `public` disk and are
 served through `public/storage` (created by `storage:link`). Private files
-(receipts, quotation PDFs, cash-proof attachments) stay under
+(receipts, invoices, quotation PDFs, cash-proof attachments) stay under
 `storage/app/private` and are only streamed through authenticated endpoints.
 
 ```bash
@@ -234,12 +246,12 @@ mysqldump --single-transaction --quick --routines \
   -h "$DB_HOST" -u "$DB_USERNAME" -p "$DB_DATABASE" \
   | gzip > "backups/cos-$(date +%F_%H%M).sql.gz"
 
-# Files: public images plus private receipts/PDFs/attachments
+# Files: public images plus private receipts/invoices/PDFs/attachments
 tar -czf "backups/storage-$(date +%F_%H%M).tar.gz" storage/app
 ```
 
 - Include `storage/app/public` (catalog images) and `storage/app/private`
-  (receipts, quotation PDFs, attachments).
+  (receipts, invoices, quotation PDFs, attachments).
 - Keep at least 7 daily and 4 weekly copies, with one copy off the cPanel
   account (remote object storage or a downloaded archive).
 - Store `.env` separately in a password manager; it is required to restore.
@@ -268,7 +280,7 @@ tar -czf "backups/storage-$(date +%F_%H%M).tar.gz" storage/app
   and dump, `php artisan migrate:rollback --force` only when the release added
   migrations, then `php artisan up`.
 - Rebuild caches (`php artisan optimize:clear && php artisan config:cache`).
-- Never roll back by deleting `storage/app`; it contains private receipts.
+- Never roll back by deleting `storage/app`; it contains private receipts and invoices.
 
 ## 13. Troubleshooting
 

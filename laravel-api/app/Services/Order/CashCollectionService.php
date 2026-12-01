@@ -453,6 +453,7 @@ class CashCollectionService
             'items.supplier',
             'deliveries',
             'cashPayment',
+            'invoice',
             'statusHistories' => fn ($query) => $query->orderBy('id'),
         ]);
     }

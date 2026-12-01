@@ -18,10 +18,13 @@ import {
   FiChevronDown,
   FiChevronRight,
   FiShoppingCart,
+  FiBell,
 } from 'react-icons/fi';
 import { useAuth } from '../../lib/auth-context';
 import logo from '../../assets/logo.png';
 import { useI18n, type TranslationKey } from '../../lib/i18n-context';
+import { NotificationBell } from '../../features/notifications/components/NotificationBell';
+import { AdminNotificationToasts } from '../../features/notifications/components/AdminNotificationToasts';
 import { AreaSwitch } from './AreaSwitch';
 
 interface NavItem {
@@ -32,6 +35,7 @@ interface NavItem {
 }
 
 const NAV_LINKS: NavItem[] = [
+  { to: '/admin/notifications', icon: <FiBell />, label: 'notifications' },
   { to: '/admin/dashboard', icon: <FiHome />, label: 'dashboard' },
   {
     to: '/admin/quotation-requests',
@@ -60,6 +64,7 @@ const SUPER_ADMIN_ONLY_LINKS = ['/admin/admin-users'];
  * The two log pages are linked from the dashboard but not the sidebar.
  */
 const PAGE_TITLES: Array<{ prefix: string; label: TranslationKey }> = [
+  { prefix: '/admin/notifications', label: 'notifications' },
   { prefix: '/admin/quotation-requests', label: 'quotations' },
   { prefix: '/admin/admin-users', label: 'adminUsers' },
   { prefix: '/admin/email-logs', label: 'emailDeliveryLog' },
@@ -176,6 +181,8 @@ export function AdminLayout() {
 
   return (
     <div className="aurora-stage flex min-h-screen">
+      <AdminNotificationToasts />
+
       {/* Mobile sidebar backdrop */}
       {sidebarOpen ? (
         <div
@@ -273,6 +280,7 @@ export function AdminLayout() {
             </p>
             <p className="truncate text-xs text-gray-500 md:hidden">{admin?.name}</p>
           </div>
+          <NotificationBell />
           <AreaSwitch
             to="/"
             label={t('shop')}

@@ -206,3 +206,22 @@ export async function downloadOrderReceipt(
     `receipt-${orderId}.pdf`,
   );
 }
+
+/** Issue or regenerate the order invoice. */
+export async function generateOrderInvoice(
+  orderId: number,
+): Promise<ApiResponse<{ order: OrderDetail }>> {
+  return apiRequest<{ order: OrderDetail }>(`/admin/orders/${orderId}/invoice`, {
+    method: 'POST',
+  });
+}
+
+/** Download the private order invoice. */
+export async function downloadOrderInvoice(
+  orderId: number,
+): Promise<ApiResponse<DownloadedFile>> {
+  return downloadAuthorizedFile(
+    `/admin/orders/${orderId}/invoice/download`,
+    `invoice-${orderId}.pdf`,
+  );
+}

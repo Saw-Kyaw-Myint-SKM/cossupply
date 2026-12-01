@@ -33,6 +33,7 @@ use App\Models\QuotationRequest;
 use App\Models\QuotationVersionItem;
 use App\Models\Supplier;
 use App\Models\SupplierCommunication;
+use App\Services\Order\OrderInvoiceService;
 use App\Services\Order\OrderNumberGenerator;
 use App\Services\Quotation\QuotationNumberGenerator;
 use App\Services\Quotation\QuotationPdfService;
@@ -90,7 +91,7 @@ class DemoDataSeeder extends Seeder
     private const SUPPLIER_LOGO_COUNT = 8;
 
     /**
-     * The 22 mutable domain tables, in FK-safe truncate order (children
+     * The 23 mutable domain tables, in FK-safe truncate order (children
      * before parents). `admins` and `settings` are intentionally absent.
      *
      * @var list<string>
@@ -100,6 +101,7 @@ class DemoDataSeeder extends Seeder
         'email_logs',
         'audit_logs',
         'order_status_histories',
+        'order_invoices',
         'cash_payments',
         'deliveries',
         'order_items',
@@ -414,6 +416,7 @@ class DemoDataSeeder extends Seeder
             $this->seedQuotationActions($quotations, $customers);
             $orders = $this->seedOrders();
             $this->seedOrderItems($orders);
+            $this->seedOrderInvoices($orders);
             $this->seedOrderStatusHistories($orders, $admins);
             $this->seedDeliveriesAndPayments($orders);
             $this->seedNotifications($admins, $customers, $quotations, $orders, $requests);
@@ -1284,6 +1287,28 @@ class DemoDataSeeder extends Seeder
             static fn (OrderStatus $case): string => $case->value,
             $chains[$status->value] ?? [$status],
         );
+    }
+
+    /**
+     * Issue one invoice for every order that reached supplier confirmation.
+     *
+     * @param  list<Order>  $orders
+     */
+    private function seedOrderInvoices(array $orders): void
+    {
+        $invoices = app(OrderInvoiceService::class);
+
+        foreach ($orders as $order) {
+            if (in_array($order->order_status, [
+                OrderStatus::SUPPLIER_CONFIRMATION_REQUIRED,
+                OrderStatus::SUPPLIER_UNAVAILABLE,
+                OrderStatus::CANCELLED,
+            ], true)) {
+                continue;
+            }
+
+            $invoices->issueFor($order);
+        }
     }
 
     /**

@@ -32,6 +32,8 @@ class QuotationRequest extends Model
         'required_delivery_date',
         'customer_note',
         'status',
+        'source',
+        'created_by_admin_id',
         'assigned_admin_id',
     ];
 
@@ -62,6 +64,23 @@ class QuotationRequest extends Model
     public function assignedAdmin(): BelongsTo
     {
         return $this->belongsTo(Admin::class, 'assigned_admin_id');
+    }
+
+    /**
+     * The admin who compiled this request on the customer's behalf.
+     */
+    public function createdByAdmin(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'created_by_admin_id');
+    }
+
+    /**
+     * Whether an Admin authored this request (and may therefore edit its
+     * original item snapshots).
+     */
+    public function isAdminAuthored(): bool
+    {
+        return $this->source === 'admin';
     }
 
     /**

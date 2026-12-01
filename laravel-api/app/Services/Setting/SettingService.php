@@ -55,6 +55,7 @@ class SettingService
         'quotation_validity_days' => ['integer', 'min:1'],
         'quotation_service_fee_percentage' => ['integer', 'min:0', 'max:100'],
         'order_number_prefix' => ['string', 'max:10', 'alpha_num'],
+        'invoice_number_prefix' => ['string', 'max:10', 'alpha_num'],
         'default_delivery_fee' => ['integer', 'min:0'],
         'delivery_fee_mode' => ['string', 'in:MANUAL_PER_QUOTATION'],
         'payment_method' => ['string', 'in:CASH_ON_DELIVERY'],

@@ -199,9 +199,15 @@ export default function CartPage() {
           title={t('emptyOrderList')}
           hint={t('browseCatalogStart')}
         />
-        <div className="text-center">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <Link to="/products" className={`${primaryButtonClass} inline-block`}>
             {t('browseProducts')}
+          </Link>
+          <Link
+            to="/quotations/new"
+            className={`${secondaryButtonClass} inline-block`}
+          >
+            {t('requestManualQuotation')}
           </Link>
         </div>
       </div>

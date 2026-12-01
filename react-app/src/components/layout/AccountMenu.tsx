@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FiChevronDown, FiLogOut, FiUser } from 'react-icons/fi';
 import { useI18n } from '../../lib/i18n-context';
 
@@ -120,6 +121,15 @@ export function AccountMenu({
           </div>
 
           <div className="mt-1">
+            <Link
+              to="/profile"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-ink hover:bg-accent-soft focus:outline-none focus-visible:bg-accent-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-safe:transition-colors"
+            >
+              <FiUser aria-hidden="true" className="h-4 w-4 text-gray-500" />
+              {t('profile')}
+            </Link>
             <button
               type="button"
               role="menuitem"

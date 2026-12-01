@@ -365,8 +365,14 @@ export interface RejectQuotationPayload {
   customer_note?: string;
 }
 
+export interface ChangeQuotationItem {
+  product_id: number;
+  quantity: number;
+}
+
 export interface ChangeQuotationPayload {
-  customer_note: string;
+  customer_note?: string;
+  items?: ChangeQuotationItem[];
 }
 
 function noteError(note: string, required: boolean, t: Translator): string | null {
@@ -407,13 +413,35 @@ export function buildRejectPayload(
   return { ok: true, payload: trimmed !== '' ? { customer_note: trimmed } : {}, error: null, fieldErrors: {} };
 }
 
-/** Required change-request note, trimmed before it is sent. */
+/**
+ * A change request carries a note, added catalogue lines, or both. The note
+ * is required only when nothing is being added; blank notes are omitted.
+ */
 export function buildChangeRequestPayload(
   note: string,
   t: Translator,
+  items: ChangeQuotationItem[] = [],
 ): BuiltQuotationPayload<ChangeQuotationPayload> {
-  const error = noteError(note, true, t);
+  const trimmed = note.trim();
+  const hasItems = items.length > 0;
+
+  if (!hasItems && trimmed === '') {
+    const error = t('changeNoteOrItemRequired');
+    return { ok: false, payload: null, error, fieldErrors: { customer_note: [error] } };
+  }
+
+  const error = noteError(note, false, t);
   if (error) return { ok: false, payload: null, error, fieldErrors: { customer_note: [error] } };
 
-  return { ok: true, payload: { customer_note: note.trim() }, error: null, fieldErrors: {} };
+  const payload: ChangeQuotationPayload = {};
+
+  if (trimmed !== '') payload.customer_note = trimmed;
+  if (hasItems) {
+    payload.items = items.map((item) => ({
+      product_id: item.product_id,
+      quantity: Math.max(1, Math.trunc(item.quantity)),
+    }));
+  }
+
+  return { ok: true, payload, error: null, fieldErrors: {} };
 }

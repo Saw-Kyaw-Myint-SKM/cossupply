@@ -35,6 +35,7 @@ Register လုပ်ပြီး Login ဝင်ထားသော Customer ဖ
 - Order status နှင့် Delivery status ကြည့်နိုင်
 - Cash on Delivery terms အတည်ပြုနိုင်
 - မိမိ receipt ကို ကြည့်/ဒေါင်းလုဒ်နိုင်
+- မိမိ invoice ကို ကြည့်/ဒေါင်းလုဒ်နိုင်
 - မိမိ in-app notification များကို ကြည့်/read လုပ်နိုင်
 
 ### Admin
@@ -84,17 +85,18 @@ Supplier, Product, Quotation, Order, Delivery နှင့် Cash Collection �
 | Create final quotation | No | No | Yes | No |
 | Update order/delivery/payment status | No | Request only | Yes | Future limited |
 | Record cash collection | No | No | Yes | Future limited |
+| View own invoice/receipt | No | Own only | Yes | Future own only |
 | View notifications | No | Own only | Own/admin only | Future own only |
 | View audit logs | No | No | Yes | No |
 
 ## 3. Security Rules
 
 - Quotation Request တင်ရန် Customer authentication မဖြစ်မနေလိုအပ်သည်။
-- Customer သည် authenticated account ၏ `customer_id` နှင့် ဆိုင်သော Quotation, Order, Delivery, Receipt နှင့် Notification များကိုသာ access လုပ်ရမည်။
+- Customer သည် authenticated account ၏ `customer_id` နှင့် ဆိုင်သော Quotation, Order, Delivery, Invoice, Receipt နှင့် Notification များကိုသာ access လုပ်ရမည်။
 - API သည် client ပို့လာသော `customer_id` ကို မယုံရ။ Authenticated token/session မှ customer identity ကိုယူပြီး ownership ကို server-side မှ စစ်ရမည်။
 - Guest token, quotation link token, email verification နှင့် phone OTP verification ကို MVP တွင် အသုံးမပြုရ။
 - Admin actions အားလုံး audit log ထားရမည်။
 - Password ကို plaintext မသိမ်းရ။ Strong password hashing သုံးရမည်။
 - Supplier phone/Viber information ကို Public Product page တွင် လိုအပ်သလောက်သာ ပြရမည်။
 - Cash collection amount နှင့် order total ကို Customer က ပြင်ခွင့်မရှိရ။
-- Sensitive receipt, payment proof, signature နှင့် communication attachment များကို private Laravel storage တွင် သိမ်းပြီး permission စစ်ပြီးမှ download/stream ပေးရမည်။
+- Sensitive receipt, invoice, payment proof, signature နှင့် communication attachment များကို private Laravel storage တွင် သိမ်းပြီး permission စစ်ပြီးမှ download/stream ပေးရမည်။

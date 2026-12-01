@@ -89,6 +89,7 @@ Route::middleware(['auth:sanctum', 'active_account', 'customer'])->group(functio
     // Customer profile (self-service; email/phone managed server-side)
     Route::get('/customer/profile', [CustomerProfileController::class, 'show']);
     Route::put('/customer/profile', [CustomerProfileController::class, 'update']);
+    Route::put('/customer/profile/password', [CustomerProfileController::class, 'updatePassword']);
 
     // Customer address book
     Route::get('/customer/addresses', [CustomerAddressController::class, 'index']);
@@ -116,6 +117,7 @@ Route::middleware(['auth:sanctum', 'active_account', 'customer'])->group(functio
     Route::get('/customer/orders', [CustomerOrderController::class, 'index']);
     Route::get('/customer/orders/{order}', [CustomerOrderController::class, 'show']);
     Route::get('/customer/orders/{order}/receipt/download', [CustomerOrderController::class, 'downloadReceipt']);
+    Route::get('/customer/orders/{order}/invoice/download', [CustomerOrderController::class, 'downloadInvoice']);
 });
 
 /*
@@ -132,6 +134,8 @@ Route::middleware(['auth:sanctum', 'active_account', 'throttle:notifications'])-
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+    Route::delete('/notifications', [NotificationController::class, 'destroyMany']);
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy']);
 });
 
 /*
@@ -173,7 +177,12 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
     // Quotation request queue, assignment, supplier logs and version drafts
     Route::get('/admin/admins', [AdminQuotationRequestController::class, 'admins']);
     Route::get('/admin/quotation-requests', [AdminQuotationRequestController::class, 'index']);
+    Route::post('/admin/quotation-requests', [AdminQuotationRequestController::class, 'store']);
     Route::get('/admin/quotation-requests/{quotationRequest}', [AdminQuotationRequestController::class, 'show']);
+    Route::post('/admin/quotation-requests/{quotationRequest}/items', [AdminQuotationRequestController::class, 'storeItem']);
+    Route::patch('/admin/quotation-requests/{quotationRequest}/items/{item}', [AdminQuotationRequestController::class, 'updateItem']);
+    Route::patch('/admin/quotation-requests/{quotationRequest}/items/{item}/supplier', [AdminQuotationRequestController::class, 'updateItemSupplier']);
+    Route::delete('/admin/quotation-requests/{quotationRequest}/items/{item}', [AdminQuotationRequestController::class, 'destroyItem']);
     Route::patch('/admin/quotation-requests/{quotationRequest}/assignment', [AdminQuotationRequestController::class, 'assign']);
     Route::patch('/admin/quotation-requests/{quotationRequest}/status', [AdminQuotationRequestController::class, 'updateStatus']);
     Route::post('/admin/quotation-requests/{quotationRequest}/communications', [AdminQuotationRequestController::class, 'storeCommunication']);
@@ -200,6 +209,8 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
     Route::post('/admin/orders/{order}/payment-confirmation', [AdminOrderController::class, 'paymentConfirmation']);
     Route::post('/admin/orders/{order}/customer-refused-payment', [AdminOrderController::class, 'customerRefusedPayment']);
     Route::get('/admin/orders/{order}/receipt/download', [AdminOrderController::class, 'downloadReceipt']);
+    Route::post('/admin/orders/{order}/invoice', [AdminOrderController::class, 'generateInvoice']);
+    Route::get('/admin/orders/{order}/invoice/download', [AdminOrderController::class, 'downloadInvoice']);
 
     // Email delivery log and resend actions
     Route::get('/admin/email-logs', [AdminEmailLogController::class, 'index']);
@@ -207,6 +218,7 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
 
     // Read-only customer directory and append-only audit trail
     Route::get('/admin/customers', [AdminCustomerController::class, 'index']);
+    Route::get('/admin/customers/{customer}', [AdminCustomerController::class, 'show']);
     Route::get('/admin/audit-logs', [AdminAuditLogController::class, 'index']);
 
     // Private file streaming (receipts, cash payment proofs, signatures, attachments)

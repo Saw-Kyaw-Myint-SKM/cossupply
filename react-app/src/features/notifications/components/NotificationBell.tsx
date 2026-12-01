@@ -10,164 +10,13 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  FiAlertCircle,
-  FiArrowRight,
-  FiBell,
-  FiCheck,
-  FiCheckCircle,
-  FiCreditCard,
-  FiFileText,
-  FiPackage,
-  FiRefreshCw,
-  FiTruck,
-  FiXCircle,
-} from 'react-icons/fi';
-import type { IconType } from 'react-icons';
+import { FiArrowRight, FiBell, FiCheck } from 'react-icons/fi';
 import { useAuth } from '../../../lib/auth-context';
 import { useNotifications } from '../notification-context';
 import { useI18n } from '../../../lib/i18n-context';
 import { notificationHref, type AppNotification } from '../api/notificationsApi';
-
-/**
- * Relative time reads friendlier in a compact tray ("3d ago"), while the
- * absolute timestamp stays available on hover for precision. The labels come
- * from the app catalog because Chrome ships no Burmese relative-time data.
- */
-type NotificationTimeKey =
-  | 'timeJustNow'
-  | 'timeMinutesAgo'
-  | 'timeHoursAgo'
-  | 'timeDaysAgo'
-  | 'timeWeeksAgo'
-  | 'timeMonthsAgo'
-  | 'timeYearsAgo';
-
-function notificationTime(
-  value: string,
-  locale: 'en' | 'my',
-): { key: NotificationTimeKey; count: number; full: string } {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return { key: 'timeJustNow', count: 0, full: '' };
-  }
-
-  const full = date.toLocaleString(locale === 'my' ? 'my-MM' : 'en-US');
-  const diff = Math.abs(date.getTime() - Date.now());
-
-  if (diff < 60_000) return { key: 'timeJustNow', count: 0, full };
-  if (diff < 3_600_000) {
-    return { key: 'timeMinutesAgo', count: Math.floor(diff / 60_000), full };
-  }
-  if (diff < 86_400_000) {
-    return { key: 'timeHoursAgo', count: Math.floor(diff / 3_600_000), full };
-  }
-  if (diff < 604_800_000) {
-    return { key: 'timeDaysAgo', count: Math.floor(diff / 86_400_000), full };
-  }
-  if (diff < 2_592_000_000) {
-    return { key: 'timeWeeksAgo', count: Math.floor(diff / 604_800_000), full };
-  }
-  if (diff < 31_536_000_000) {
-    return { key: 'timeMonthsAgo', count: Math.floor(diff / 2_592_000_000), full };
-  }
-
-  return { key: 'timeYearsAgo', count: Math.floor(diff / 31_536_000_000), full };
-}
-
-type NotificationCategoryKey =
-  | 'notificationTypeQuotation'
-  | 'notificationTypeOrder'
-  | 'notificationTypePayment'
-  | 'notificationTypeSupplier'
-  | 'notificationTypeCancellation'
-  | 'notificationTypeUpdate';
-
-interface NotificationVisual {
-  Icon: IconType;
-  chipClass: string;
-  labelClass: string;
-  categoryKey: NotificationCategoryKey;
-}
-
-/** Pick an icon, tint, and category label from the event type so the tray is scannable at a glance. */
-function notificationVisual(type: string): NotificationVisual {
-  const value = type.toUpperCase();
-
-  if (value.includes('CANCEL') || value.includes('REJECT')) {
-    return {
-      Icon: FiXCircle,
-      chipClass: 'bg-error-soft text-error ring-error/15',
-      labelClass: 'text-error',
-      categoryKey: 'notificationTypeCancellation',
-    };
-  }
-  if (value.includes('PAYMENT') || value.includes('CASH_COLLECTION')) {
-    return {
-      Icon: FiCreditCard,
-      chipClass: 'bg-success-soft text-success ring-success/15',
-      labelClass: 'text-success',
-      categoryKey: 'notificationTypePayment',
-    };
-  }
-  if (value.includes('DELIVER') || value.includes('OUT_FOR')) {
-    return {
-      Icon: FiTruck,
-      chipClass: 'bg-amber-50 text-warm-hover ring-warm/15',
-      labelClass: 'text-warm-hover',
-      categoryKey: 'notificationTypeOrder',
-    };
-  }
-  if (value.includes('SUPPLIER')) {
-    return {
-      Icon: FiAlertCircle,
-      chipClass: 'bg-purple-50 text-purple-700 ring-purple-500/15',
-      labelClass: 'text-purple-700',
-      categoryKey: 'notificationTypeSupplier',
-    };
-  }
-  if (value.includes('ACCEPT')) {
-    return {
-      Icon: FiCheckCircle,
-      chipClass: 'bg-success-soft text-success ring-success/15',
-      labelClass: 'text-success',
-      categoryKey: value.includes('QUOTATION')
-        ? 'notificationTypeQuotation'
-        : 'notificationTypeOrder',
-    };
-  }
-  if (value.includes('CHANGE')) {
-    return {
-      Icon: FiRefreshCw,
-      chipClass: 'bg-amber-50 text-warm-hover ring-warm/15',
-      labelClass: 'text-warm-hover',
-      categoryKey: 'notificationTypeQuotation',
-    };
-  }
-  if (value.includes('QUOTATION') || value.includes('REQUEST')) {
-    return {
-      Icon: FiFileText,
-      chipClass: 'bg-primary-light text-primary ring-primary/15',
-      labelClass: 'text-primary',
-      categoryKey: 'notificationTypeQuotation',
-    };
-  }
-  if (value.includes('ORDER') || value.includes('CONFIRM')) {
-    return {
-      Icon: FiPackage,
-      chipClass: 'bg-amber-50 text-warm-hover ring-warm/15',
-      labelClass: 'text-warm-hover',
-      categoryKey: 'notificationTypeOrder',
-    };
-  }
-
-  return {
-    Icon: FiBell,
-    chipClass: 'bg-paper text-muted ring-gray-200',
-    labelClass: 'text-muted',
-    categoryKey: 'notificationTypeUpdate',
-  };
-}
+import { notificationTime } from '../lib/notificationTime';
+import { notificationVisual } from '../lib/notificationVisual';
 
 export function NotificationBell() {
   const { userType } = useAuth();
@@ -229,6 +78,7 @@ export function NotificationBell() {
   };
 
   const showSkeleton = isLoading && notifications.length === 0;
+  const viewAllHref = userType === 'admin' ? '/admin/notifications' : '/notifications';
 
   return (
     <div ref={containerRef} className="relative">
@@ -428,7 +278,7 @@ export function NotificationBell() {
           ) : null}
 
           <Link
-            to="/notifications"
+            to={viewAllHref}
             onClick={() => setOpen(false)}
             className="group flex items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/70 px-4 py-3 text-xs font-semibold text-ink hover:bg-primary-light/60 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-safe:transition-colors"
           >

@@ -8,10 +8,10 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { FiAlertCircle, FiX } from 'react-icons/fi';
+import { FiAlertCircle, FiBell, FiX } from 'react-icons/fi';
 import { useI18n } from '../../lib/i18n-context';
 
-export type ToastTone = 'success' | 'error';
+export type ToastTone = 'success' | 'error' | 'info';
 
 export interface ToastOptions {
   title: string;
@@ -114,6 +114,7 @@ function ToastCard({
 }) {
   const { t } = useI18n();
   const isSuccess = toast.tone === 'success';
+  const isInfo = toast.tone === 'info';
 
   useEffect(() => {
     const timer = window.setTimeout(() => onDismiss(toast.id), toast.duration);
@@ -126,7 +127,9 @@ function ToastCard({
       className={`pointer-events-auto relative overflow-hidden rounded-2xl border bg-white/95 p-4 pr-11 backdrop-blur-xl motion-safe:animate-toast-in ${
         isSuccess
           ? 'border-success/25 shadow-[0_20px_50px_-20px_rgba(45,159,74,0.45)]'
-          : 'border-error/25 shadow-[0_20px_50px_-20px_rgba(217,54,54,0.45)]'
+          : isInfo
+            ? 'border-primary/25 shadow-[0_20px_50px_-20px_rgba(0,142,204,0.45)]'
+            : 'border-error/25 shadow-[0_20px_50px_-20px_rgba(217,54,54,0.45)]'
       }`}
     >
       <div className="flex items-start gap-3">
@@ -135,7 +138,9 @@ function ToastCard({
           className={`flex h-10 w-10 flex-none items-center justify-center rounded-full text-white shadow-lg ${
             isSuccess
               ? 'bg-gradient-to-br from-emerald-400 to-teal-600 shadow-success/30'
-              : 'bg-gradient-to-br from-rose-400 to-red-600 shadow-error/30'
+              : isInfo
+                ? 'bg-gradient-to-br from-sky-400 to-primary shadow-primary/30'
+                : 'bg-gradient-to-br from-rose-400 to-red-600 shadow-error/30'
           }`}
         >
           {isSuccess ? (
@@ -150,6 +155,8 @@ function ToastCard({
                 className="motion-safe:animate-check-draw"
               />
             </svg>
+          ) : isInfo ? (
+            <FiBell className="h-5 w-5" />
           ) : (
             <FiAlertCircle className="h-5 w-5" />
           )}
@@ -178,7 +185,9 @@ function ToastCard({
         className={`absolute inset-x-0 bottom-0 h-[3px] origin-left motion-safe:animate-toast-progress ${
           isSuccess
             ? 'bg-gradient-to-r from-success to-emerald-400'
-            : 'bg-gradient-to-r from-error to-rose-400'
+            : isInfo
+              ? 'bg-gradient-to-r from-primary to-cyan-400'
+              : 'bg-gradient-to-r from-error to-rose-400'
         }`}
       />
     </div>
