@@ -184,6 +184,8 @@ const englishTranslations = {
     manualItemNameRequired: 'Enter the item name.',
     manualItemQuantityInvalid: 'Enter at least 1 for this item.',
     requestManualQuotation: 'Request a custom quotation',
+    otherItemNotice: 'Can’t find a product? Add it as an “other item” in your quotation request.',
+    otherItemNoticeCta: 'Request quotation',
 };
 
 const adminEnglish = {
@@ -411,6 +413,8 @@ const translations = {
     manualItemNameRequired: 'ပစ္စည်းအမည် ထည့်ပါ။',
     manualItemQuantityInvalid: 'ဤပစ္စည်းအတွက် အနည်းဆုံး 1 ထည့်ပါ။',
     requestManualQuotation: 'စိတ်ကြိုက် ဈေးနှုန်းတောင်းဆိုရန်',
+    otherItemNotice: 'မတွေ့ဘူးလား? လိုချင်တဲ့ပစ္စည်းကို Quotation မှာ “Other item” အနေနဲ့ ထည့်ပြီး တောင်းဆိုနိုင်ပါတယ်။',
+    otherItemNoticeCta: 'Quotation တောင်းဆိုရန်',
 
   },
 } as const;

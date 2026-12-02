@@ -35,6 +35,8 @@ import {
   secondaryButtonClass,
 } from '../../../components/catalog-ui/CatalogUi';
 import { ProductCard, describeCatalogError } from '../components/ProductUi';
+import { OtherItemNotice } from '../components/OtherItemNotice';
+import { useAuth } from '../../../lib/auth-context';
 import { useI18n } from '../../../lib/i18n-context';
 import { usePublicSettings } from '../../../lib/public-settings-context';
 
@@ -192,7 +194,9 @@ function LoadingMoreRow({ label }: { label: string }) {
 export default function ProductListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { displayName } = useI18n();
+  const { userType } = useAuth();
   const { supplierDisplay, isLoading: settingsLoading } = usePublicSettings();
+  const showOtherItemNotice = userType !== 'admin';
 
   const search = searchParams.get('search') ?? '';
   const categoryId = searchParams.get('category_id') ?? '';
@@ -557,6 +561,8 @@ export default function ProductListPage() {
         description="Prices shown are display prices and are confirmed in your quotation."
       />
 
+      {showOtherItemNotice ? <OtherItemNotice /> : null}
+
       <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         {/* Left filter rail: sticky while the grid scrolls. The header +
             search stay pinned; only the option lists scroll inside. */}
@@ -711,6 +717,7 @@ export default function ProductListPage() {
                   </button>
                 </div>
               ) : null}
+              {showOtherItemNotice ? <OtherItemNotice variant="prominent" /> : null}
             </div>
           ) : null}
 

@@ -16,6 +16,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FiTrash2 } from 'react-icons/fi';
 import {
   Alert,
   FALLBACK_THUMB,
@@ -28,7 +29,6 @@ import {
   joinIds,
   primaryButtonClass,
   secondaryButtonClass,
-  smallButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
 import { getCustomerProfile } from '../../customer/api/profileApi';
@@ -515,9 +515,11 @@ export default function QuotationRequestFormPage() {
                       <button
                         type="button"
                         onClick={() => removeManualItem(item.key)}
-                        className={`${smallButtonClass} text-red-700`}
+                        aria-label={t('removeManualItem')}
+                        title={t('removeManualItem')}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-red-600 hover:border-red-200 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1"
                       >
-                        {t('removeManualItem')}
+                        <FiTrash2 aria-hidden="true" className="h-4 w-4" />
                       </button>
                     </div>
                   </li>

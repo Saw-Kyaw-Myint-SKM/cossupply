@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FiLoader, FiSearch, FiX } from 'react-icons/fi';
+import { FiLoader, FiSearch, FiTrash2, FiX } from 'react-icons/fi';
 import {
   Alert,
   FALLBACK_THUMB,
@@ -17,7 +17,6 @@ import {
   inputClass,
   primaryButtonClass,
   secondaryButtonClass,
-  smallButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
 import { formatMMK } from '../../../lib/money';
@@ -624,9 +623,11 @@ export default function QuotationVersionFormPage() {
                     <button
                       type="button"
                       onClick={() => removeLine(item.key)}
-                      className={`${smallButtonClass} text-red-700`}
+                      aria-label="Remove line"
+                      title="Remove line"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-red-600 hover:border-red-200 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1"
                     >
-                      Remove line
+                      <FiTrash2 aria-hidden="true" className="h-4 w-4" />
                     </button>
                   </div>
 

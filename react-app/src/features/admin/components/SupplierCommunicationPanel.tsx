@@ -7,6 +7,7 @@
  * responses here and become structured values in the version builder.
  */
 import { useState, type FormEvent } from 'react';
+import { FiTruck } from 'react-icons/fi';
 import { useI18n } from '../../../lib/i18n-context';
 import { formatLocalDate } from '../../../lib/localization';
 import {
@@ -14,7 +15,6 @@ import {
   FALLBACK_THUMB,
   StatusBadge,
   inputClass,
-  panelClass,
   primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
@@ -139,40 +139,45 @@ export default function SupplierCommunicationPanel({
   };
 
   return (
-    <section className={`overflow-hidden ${panelClass}`}>
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rule px-5 py-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-ink">
-              {supplier.shop_name ?? t('supplierNumber', { id: supplier.id })}
-            </h2>
-            <span className="rounded-full bg-paper px-2.5 py-1 text-xs font-medium leading-relaxed text-muted ring-1 ring-inset ring-rule">
-              {t('itemCount', {
-                count: group.items.length,
-                noun: group.items.length === 1 ? t('item') : t('itemsPlural'),
-              })}
-            </span>
-          </div>
-
-          {contactBits.length > 0 ? (
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-              {contactBits.map((bit) => (
-                <span key={bit} className="text-xs leading-relaxed text-gray-600">
-                  {bit}
-                </span>
-              ))}
+    <section className="overflow-hidden rounded-2xl border border-rule bg-plate shadow-sm">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rule bg-white/60 px-5 py-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-paper text-primary ring-1 ring-inset ring-rule">
+            <FiTruck aria-hidden="true" className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-ink">
+                {supplier.shop_name ?? t('supplierNumber', { id: supplier.id })}
+              </h2>
+              <span className="rounded-full bg-paper px-2.5 py-1 text-xs font-medium leading-relaxed text-muted ring-1 ring-inset ring-rule">
+                {t('itemCount', {
+                  count: group.items.length,
+                  noun: group.items.length === 1 ? t('item') : t('itemsPlural'),
+                })}
+              </span>
             </div>
-          ) : (
-            <p className="mt-2 text-xs leading-relaxed text-gray-500">
-              {t('noSupplierContactDetails')}
-            </p>
-          )}
 
-          {supplier.delivery_time || supplier.warranty_policy ? (
-            <p className="mt-1 text-xs leading-relaxed text-gray-500">
-              {[supplier.delivery_time, supplier.warranty_policy].filter(Boolean).join(' · ')}
-            </p>
-          ) : null}
+            {contactBits.length > 0 ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                {contactBits.map((bit) => (
+                  <span key={bit} className="text-xs leading-relaxed text-gray-600">
+                    {bit}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                {t('noSupplierContactDetails')}
+              </p>
+            )}
+
+            {supplier.delivery_time || supplier.warranty_policy ? (
+              <p className="mt-1 text-xs leading-relaxed text-gray-500">
+                {[supplier.delivery_time, supplier.warranty_policy].filter(Boolean).join(' · ')}
+              </p>
+            ) : null}
+          </div>
         </div>
         <button
           type="button"
@@ -223,9 +228,11 @@ export default function SupplierCommunicationPanel({
         ))}
       </ul>
 
-      <div className="border-t border-rule bg-paper/60 px-5 py-3">
+      <div className="border-t border-rule bg-paper/40 px-5 py-3">
         {group.communications.length === 0 ? (
-          <p className="text-xs leading-relaxed text-gray-500">{t('noSupplierContact')}</p>
+          <p className="rounded-lg border border-dashed border-rule bg-white/60 px-3 py-2 text-xs leading-relaxed text-muted">
+            {t('noSupplierContact')}
+          </p>
         ) : (
           <>
             <h3 className="text-xs font-semibold text-gray-500">{t('contactHistory')}</h3>

@@ -6,6 +6,7 @@
  * is audited server-side and the parent reloads the canonical detail payload.
  */
 import { useEffect, useState } from 'react';
+import { FiList } from 'react-icons/fi';
 import {
   Alert,
   FALLBACK_THUMB,
@@ -222,16 +223,24 @@ export default function AdminRequestItemsEditor({ request, onChanged, onError }:
   };
 
   return (
-    <section className="overflow-hidden rounded-lg border border-rule bg-plate">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule bg-gray-50 px-4 py-3">
-        <div>
-          <h2 className="text-base font-semibold text-ink">Request items</h2>
-          <p className="mt-1 text-xs text-gray-600">
-            This request was compiled by an admin. You can add, edit, or remove lines until the
-            request is closed.
-          </p>
+    <section className="overflow-hidden rounded-2xl border border-rule bg-plate shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-rule bg-white/60 px-5 py-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-accent-soft text-primary ring-1 ring-inset ring-primary/15">
+            <FiList aria-hidden="true" className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-ink">Request items</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              This request was compiled by an admin. Add, edit, or remove lines until the
+              request is closed.
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-paper px-2.5 py-1 text-[11px] font-medium text-muted ring-1 ring-inset ring-rule">
+            {request.items.length} {request.items.length === 1 ? 'item' : 'items'}
+          </span>
           <button
             type="button"
             onClick={() => setAddOpen((open) => !open)}
@@ -239,9 +248,6 @@ export default function AdminRequestItemsEditor({ request, onChanged, onError }:
           >
             {addOpen ? 'Close add form' : '+ Add item'}
           </button>
-          <p className="self-center text-xs text-gray-500">
-            {request.items.length} {request.items.length === 1 ? 'item' : 'items'}
-          </p>
         </div>
       </div>
 
