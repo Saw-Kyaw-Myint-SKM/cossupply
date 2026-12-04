@@ -26,6 +26,7 @@ import { useI18n, type TranslationKey } from '../../lib/i18n-context';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
 import { AdminNotificationToasts } from '../../features/notifications/components/AdminNotificationToasts';
 import { AreaSwitch } from './AreaSwitch';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 
 interface NavItem {
   to: string;
@@ -280,6 +281,7 @@ export function AdminLayout() {
             </p>
             <p className="truncate text-xs text-gray-500 md:hidden">{admin?.name}</p>
           </div>
+          <LanguageSwitcher />
           <NotificationBell />
           <AreaSwitch
             to="/"

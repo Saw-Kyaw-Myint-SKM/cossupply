@@ -29,6 +29,12 @@ interface BulkSupplierCommunicationFormProps {
   groups: SupplierGroup[];
   onLogged: (count: number) => void;
   onCancel: () => void;
+  /**
+   * `panel` renders as a standalone card on the page; `dialog` drops the
+   * panel chrome and its own heading because the surrounding modal supplies
+   * both.
+   */
+  variant?: 'panel' | 'dialog';
 }
 
 export default function BulkSupplierCommunicationForm({
@@ -36,6 +42,7 @@ export default function BulkSupplierCommunicationForm({
   groups,
   onLogged,
   onCancel,
+  variant = 'panel',
 }: BulkSupplierCommunicationFormProps) {
   const { t } = useI18n();
   const contactMethods: Array<{ value: SupplierContactMethod; label: string }> = [
@@ -96,13 +103,24 @@ export default function BulkSupplierCommunicationForm({
     onLogged(result.data?.communications.length ?? selectedIds.length);
   };
 
+  const inDialog = variant === 'dialog';
+
   return (
-    <form onSubmit={submit} className={`${panelClass} space-y-4 p-5`}>
+    <form
+      onSubmit={submit}
+      className={inDialog ? 'space-y-4' : `${panelClass} space-y-4 p-5`}
+    >
       {formError ? <Alert tone="error">{formError}</Alert> : null}
 
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-ink">{t('logContactForSuppliers')}</h3>
+        <div
+          className={`flex flex-wrap items-center gap-2 ${
+            inDialog ? 'justify-end' : 'justify-between'
+          }`}
+        >
+          {inDialog ? null : (
+            <h3 className="text-base font-semibold text-ink">{t('logContactForSuppliers')}</h3>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"

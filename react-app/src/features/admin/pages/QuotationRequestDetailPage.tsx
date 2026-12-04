@@ -33,7 +33,7 @@ import { useI18n } from '../../../lib/i18n-context';
 import AdminManualItemSupplierList from '../components/AdminManualItemSupplierList';
 import AdminRequestItemsEditor from '../components/AdminRequestItemsEditor';
 import SupplierCommunicationPanel from '../components/SupplierCommunicationPanel';
-import BulkSupplierCommunicationForm from '../components/BulkSupplierCommunicationForm';
+import BulkSupplierCommunicationDialog from '../components/BulkSupplierCommunicationDialog';
 import { QuotationRequestGuide } from '../components/QuotationRequestGuide';
 import {
   assignQuotationRequest,
@@ -481,31 +481,31 @@ export default function QuotationRequestDetailPage() {
                 <button
                   type="button"
                   className={secondaryButtonClass}
-                  onClick={() => setBulkContactOpen((open) => !open)}
+                  onClick={() => setBulkContactOpen(true)}
+                  aria-haspopup="dialog"
                 >
-                  {bulkContactOpen ? t('closeLogForm') : t('logContactAll')}
+                  {t('logContactAll')}
                 </button>
               ) : null}
             </div>
 
-            {bulkContactOpen && request.suppliers.length > 0 ? (
-              <BulkSupplierCommunicationForm
-                requestId={request.id}
-                groups={request.suppliers}
-                onLogged={(count) => {
-                  setBulkContactOpen(false);
-                  setNotice(
-                    t('bulkContactLogged', {
-                      count,
-                      groups: count === 1 ? t('supplierGroup') : t('supplierGroups'),
-                    }),
-                  );
-                  setActionError(null);
-                  refresh();
-                }}
-                onCancel={() => setBulkContactOpen(false)}
-              />
-            ) : null}
+            <BulkSupplierCommunicationDialog
+              open={bulkContactOpen && request.suppliers.length > 0}
+              requestId={request.id}
+              groups={request.suppliers}
+              onLogged={(count) => {
+                setBulkContactOpen(false);
+                setNotice(
+                  t('bulkContactLogged', {
+                    count,
+                    groups: count === 1 ? t('supplierGroup') : t('supplierGroups'),
+                  }),
+                );
+                setActionError(null);
+                refresh();
+              }}
+              onClose={() => setBulkContactOpen(false)}
+            />
 
             {request.suppliers.length === 0 ? (
               <Alert tone="warning">

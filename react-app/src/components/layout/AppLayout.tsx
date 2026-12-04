@@ -19,6 +19,8 @@ import { AreaSwitch } from './AreaSwitch';
 import { useAuth } from '../../lib/auth-context';
 import { useCart } from '../../lib/cart-context';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { AnnouncementBar } from './AnnouncementBar';
 
 /** The order-list badge: the one accent-inked spot, rolling on every item. */
 function OrderListCount({ count, tone = 'solid' }: { count: number; tone?: 'solid' | 'soft' }) {
@@ -204,6 +206,8 @@ export function AppLayout() {
                 ) : null}
               </Link>
 
+              <LanguageSwitcher />
+
               {/* Account: on desktop the customer's name opens a small
                   account popover with log-out; phones keep the compact avatar
                   and log out from the drawer. */}
@@ -239,6 +243,8 @@ export function AppLayout() {
           </div>
         </div>
       </header>
+
+      <AnnouncementBar />
 
       {/* Mobile menu overlay: floats above the page content instead of
           pushing it down, with a dimmed backdrop that closes on tap. */}

@@ -17,6 +17,7 @@ import { AccountMenu } from './AccountMenu';
 import { AreaSwitch } from './AreaSwitch';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
 import { useI18n, type TranslationKey } from '../../lib/i18n-context';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 
 interface NavItem {
   to: string;
@@ -180,6 +181,7 @@ export function CustomerLayout() {
             </p>
             <p className="truncate text-xs text-gray-500 md:hidden">{user?.name}</p>
           </div>
+          <LanguageSwitcher />
           <NotificationBell />
           <AccountMenu
             name={user?.name ?? t('account')}

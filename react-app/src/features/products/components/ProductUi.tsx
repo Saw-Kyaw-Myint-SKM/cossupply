@@ -518,7 +518,12 @@ export function ProductCard({
                   ? blockedLabel
                   : receipt
                     ? t('added', { quantity: receipt.quantity })
-                    : t('addToOrderList')}
+                    : (
+                        <>
+                          <span className="sm:hidden">{t('addToOrderListShort')}</span>
+                          <span className="hidden sm:inline">{t('addToOrderList')}</span>
+                        </>
+                      )}
               </span>
             </span>
 
