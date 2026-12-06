@@ -34,7 +34,7 @@ class SettingServiceTest extends TestCase
     {
         $values = app(SettingService::class)->values();
 
-        $this->assertCount(17, $values);
+        $this->assertCount(19, $values);
         $this->assertSame(7, $values['quotation_validity_days']);
         $this->assertSame(0, $values['quotation_service_fee_percentage']);
         $this->assertTrue($values['require_receipt_number']);
@@ -47,6 +47,7 @@ class SettingServiceTest extends TestCase
         sort($publicSettings);
 
         $this->assertSame([
+            'ai_support_enabled',
             'company_address',
             'company_email',
             'company_name',
@@ -57,6 +58,7 @@ class SettingServiceTest extends TestCase
         $publicValues = app(SettingService::class)->publicValues();
 
         $this->assertSame([
+            'ai_support_enabled',
             'company_address',
             'company_email',
             'company_name',

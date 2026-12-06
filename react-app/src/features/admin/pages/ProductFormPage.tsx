@@ -20,6 +20,7 @@ import {
   type StockStatus,
 } from '../api/productsApi';
 import { mapValidationErrors } from '../api/catalogApiUtils';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import {
   Field,
   IMAGE_ACCEPT,
@@ -1405,40 +1406,31 @@ export default function ProductFormPage() {
             <Field
               label="Product photo"
               htmlFor={fieldId('photo')}
-              required={!isEdit}
               error={fieldErrors.photo}
-              hint={
-                isEdit
-                  ? 'JPEG, PNG, or WebP, up to 2 MB. A new upload replaces the current photo.'
-                  : 'JPEG, PNG, or WebP, up to 2 MB. Required to create a product.'
-              }
+              hint="Optional — JPEG, PNG, or WebP, up to 2 MB. A new upload replaces the current photo."
               hintId={`${fieldId('photo')}-hint`}
             >
               <div className="flex flex-wrap items-start gap-4">
                 <div className="h-32 w-32 flex-none overflow-hidden rounded-md border border-gray-200 bg-gray-50">
-                  {photoPreviewUrl ? (
-                    <img
-                      src={photoPreviewUrl}
-                      alt="Selected product photo preview"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : current?.photo_url ? (
-                    <img
-                      src={current.photo_url}
-                      alt={current.name_mm ? `Current photo for ${current.name_mm}` : 'Current photo'}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center text-xs text-gray-400">
-                      No photo
-                    </span>
-                  )}
+                  <ProductThumb
+                    src={photoPreviewUrl ?? current?.photo_url}
+                    name={form.name_en || form.name_mm}
+                    alt={
+                      photoPreviewUrl
+                        ? 'Selected product photo preview'
+                        : current?.name_mm
+                          ? `Current photo for ${current.name_mm}`
+                          : 'Product photo'
+                    }
+                    fallback="name"
+                    fallbackTextClassName="text-xs"
+                    className="h-full w-full object-cover"
+                  />
                 </div>
                 <input
                   id={fieldId('photo')}
                   type="file"
                   accept={IMAGE_ACCEPT}
-                  required={!isEdit}
                   disabled={isSaving}
                   aria-invalid={Boolean(fieldErrors.photo) || undefined}
                   aria-describedby={joinIds(
@@ -2007,7 +1999,7 @@ export default function ProductFormPage() {
                 htmlFor={fieldId('status')}
                 required
                 error={fieldErrors.status}
-                hint="Publishing requires an active supplier, an active category, a photo, and a retail price. Drafts stay hidden from customers."
+                hint="Publishing requires an active supplier, an active category, and a retail price. Drafts stay hidden from customers."
                 hintId={`${fieldId('status')}-hint`}
               >
                 <select

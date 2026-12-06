@@ -31,11 +31,11 @@ class AdminSettingTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(17, 'data.settings')
+            ->assertJsonCount(19, 'data.settings')
             ->assertJsonStructure([
                 'data' => [
                     'settings' => [
-                        ['key', 'value', 'value_type', 'group_name', 'label', 'description', 'is_public', 'updated_at'],
+                        ['key', 'value', 'value_type', 'group_name', 'label', 'description', 'is_public', 'super_admin_only', 'updated_at'],
                     ],
                 ],
             ]);
@@ -70,6 +70,74 @@ class AdminSettingTest extends TestCase
             'value' => '14',
             'updated_by_admin_id' => $admin->id,
         ]);
+    }
+
+    public function test_only_super_admin_can_change_the_ai_daily_message_limit(): void
+    {
+        $admin = Admin::factory()->create();
+        Sanctum::actingAs($admin, ['admin']);
+
+        $this->putJson('/api/v1/admin/settings/ai_support_daily_message_limit', ['value' => 25])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'ai_support_daily_message_limit',
+            'value' => (string) config('ai_support.daily_message_limit', 30),
+        ]);
+
+        $superAdmin = Admin::factory()->superAdmin()->create();
+        Sanctum::actingAs($superAdmin, ['admin']);
+
+        $settings = collect(
+            $this->getJson('/api/v1/admin/settings')->assertOk()->json('data.settings'),
+        )->keyBy('key');
+
+        $this->assertTrue($settings['ai_support_daily_message_limit']['super_admin_only']);
+
+        $this->putJson('/api/v1/admin/settings/ai_support_daily_message_limit', ['value' => 25])
+            ->assertOk()
+            ->assertJsonPath('data.setting.value', 25)
+            ->assertJsonPath('data.setting.super_admin_only', true);
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'ai_support_daily_message_limit',
+            'value' => '25',
+            'updated_by_admin_id' => $superAdmin->id,
+        ]);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'setting.updated',
+            'entity_type' => 'setting',
+            'admin_id' => $superAdmin->id,
+        ]);
+    }
+
+    public function test_regular_admin_cannot_bulk_update_a_super_admin_only_setting(): void
+    {
+        $admin = Admin::factory()->create();
+        Sanctum::actingAs($admin, ['admin']);
+
+        $this->patchJson('/api/v1/admin/settings', [
+            'settings' => [
+                'quotation_validity_days' => 14,
+                'ai_support_daily_message_limit' => 20,
+            ],
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('settings', ['key' => 'quotation_validity_days', 'value' => '7']);
+
+        $superAdmin = Admin::factory()->superAdmin()->create();
+        Sanctum::actingAs($superAdmin, ['admin']);
+
+        $this->patchJson('/api/v1/admin/settings', [
+            'settings' => [
+                'quotation_validity_days' => 14,
+                'ai_support_daily_message_limit' => 20,
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('settings', ['key' => 'quotation_validity_days', 'value' => '14']);
+        $this->assertDatabaseHas('settings', ['key' => 'ai_support_daily_message_limit', 'value' => '20']);
     }
 
     public function test_single_setting_update_validates_against_the_declared_type(): void

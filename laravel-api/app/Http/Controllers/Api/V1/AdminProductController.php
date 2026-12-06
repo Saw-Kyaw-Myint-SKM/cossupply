@@ -51,6 +51,8 @@ class AdminProductController extends Controller
 
     /**
      * Create a product with its embedded price and stock fields.
+     *
+     * The photo upload is optional.
      */
     public function store(StoreProductRequest $request): JsonResponse
     {

@@ -32,6 +32,8 @@
 14. `14-order-invoices.md`
 15. `15-admin-created-quotation-request.md`
 16. `16-manual-items-in-quotation-request.md`
+17. `17-ai-support.md` (additive feature; ships disabled behind `ai_support_enabled`)
+18. `18-excel-request-imports.md` (Excel/CSV customer requests + Admin uploads page)
 
 ## Global Definition of Done
 

@@ -12,6 +12,7 @@ export type EmailLogStatus = 'SENT' | 'FAILED';
 export type EmailLogType =
   | 'QUOTATION_SENT'
   | 'ORDER_CONFIRMED'
+  | 'ORDER_READY_TO_SHIP'
   | 'ORDER_OUT_FOR_DELIVERY'
   | 'PAYMENT_CONFIRMED'
   | 'ORDER_CANCELLED';

@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\QuotationRequestStatus;
 use App\Enums\QuotationVersionStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\MatchQuotationImportRequest;
 use App\Http\Requests\Api\V1\StoreQuotationRequestRequest;
 use App\Http\Resources\QuotationRequestResource;
 use App\Http\Resources\QuotationVersionSummaryResource;
 use App\Http\Traits\PaginationMeta;
 use App\Models\Customer;
 use App\Models\QuotationRequest;
+use App\Services\Catalog\ProductMatcher;
 use App\Services\Quotation\QuotationRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +31,7 @@ class CustomerQuotationRequestController extends Controller
 
     public function __construct(
         private readonly QuotationRequestService $quotationRequests,
+        private readonly ProductMatcher $matcher,
     ) {}
 
     /**
@@ -91,6 +94,19 @@ class CustomerQuotationRequestController extends Controller
                 $current->status === QuotationVersionStatus::EXPIRED
                 || $current->isExpired()
             ));
+    }
+
+    /**
+     * Preflight exact/possible catalog suggestions for parsed file rows.
+     *
+     * The customer preview is advisory only. The submit endpoint recomputes
+     * the matches before persisting the reference rows.
+     */
+    public function matchImport(MatchQuotationImportRequest $request): JsonResponse
+    {
+        return $this->successResponse([
+            'matches' => $this->matcher->matchRows($request->validated('rows')),
+        ]);
     }
 
     /**

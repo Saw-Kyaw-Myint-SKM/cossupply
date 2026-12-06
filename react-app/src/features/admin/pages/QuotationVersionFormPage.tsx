@@ -5,12 +5,11 @@
  * supplier pricing, discounts, delivery and notes. The server remains the
  * authority for every total and for the fee snapshot.
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FiLoader, FiSearch, FiTrash2, FiX } from 'react-icons/fi';
+import { FiTrash2 } from 'react-icons/fi';
 import {
   Alert,
-  FALLBACK_THUMB,
   LoadingPanel,
   PageHeader,
   describeLoadError,
@@ -19,9 +18,11 @@ import {
   secondaryButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
+import { useI18n } from '../../../lib/i18n-context';
 import { formatMMK } from '../../../lib/money';
 import { useToast } from '../../../components/ui/Toast';
-import { listProducts, type Product } from '../api/productsApi';
+import type { Product } from '../api/productsApi';
 import {
   createQuotationVersion,
   getAdminQuotationRequest,
@@ -33,12 +34,13 @@ import {
   type QuotationVersionInput,
 } from '../api/quotationAdminApi';
 import { QuotationVersionGuide } from '../components/QuotationVersionGuide';
+import { CatalogProductPickerDialog } from '../components/CatalogProductPickerDialog';
 import {
   buildVersionPayload,
   createManualLine,
   createVersionFormState,
   editVersionFormState,
-  localVersionError,
+  localVersionErrors,
   missingRequestItemLines,
   parseWhole,
   previewTotals,
@@ -90,6 +92,7 @@ export default function QuotationVersionFormPage() {
   const editingId = quotationId ? Number(quotationId) : null;
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { t } = useI18n();
 
   const [form, setForm] = useState<VersionFormState | null>(null);
   const [context, setContext] = useState<FormContext | null>(null);
@@ -101,34 +104,7 @@ export default function QuotationVersionFormPage() {
   const [itemsNotice, setItemsNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [catalogOpen, setCatalogOpen] = useState(false);
-  const [catalogQuery, setCatalogQuery] = useState('');
-  const [catalogResults, setCatalogResults] = useState<Product[] | null>(null);
-  const [catalogBusy, setCatalogBusy] = useState(false);
-
-  useEffect(() => {
-    const query = catalogQuery.trim();
-
-    if (!catalogOpen || query.length < 2) {
-      setCatalogResults(null);
-      return;
-    }
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      setCatalogBusy(true);
-      const response = await listProducts({ search: query.slice(0, 100), per_page: 8 });
-
-      if (cancelled) return;
-
-      setCatalogBusy(false);
-      setCatalogResults(response.success && response.data ? response.data.products : []);
-    }, 300);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [catalogOpen, catalogQuery]);
+  const catalogTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,10 +209,17 @@ export default function QuotationVersionFormPage() {
   }, [editingId, requestId]);
 
   const updateForm = (patch: Partial<VersionFormState>) => {
+    clearFieldErrors(Object.keys(patch));
     setForm((current) => (current ? { ...current, ...patch } : current));
   };
 
   const updateLine = (key: string, patch: Partial<VersionLineState>) => {
+    const index = form?.items.findIndex((item) => item.key === key) ?? -1;
+
+    if (index >= 0) {
+      clearFieldErrors(Object.keys(patch).map((field) => `items.${index}.${field}`));
+    }
+
     setForm((current) =>
       current
         ? {
@@ -250,6 +233,7 @@ export default function QuotationVersionFormPage() {
   };
 
   const removeLine = (key: string) => {
+    clearItemErrors();
     setForm((current) =>
       current
         ? { ...current, items: current.items.filter((item) => item.key !== key) }
@@ -259,6 +243,7 @@ export default function QuotationVersionFormPage() {
 
   const addManualLine = () => {
     setItemsNotice(null);
+    clearItemErrors();
     setForm((current) =>
       current ? { ...current, items: [...current.items, createManualLine()] } : current,
     );
@@ -266,6 +251,7 @@ export default function QuotationVersionFormPage() {
 
   const addCatalogProduct = (product: Product) => {
     setItemsNotice(null);
+    clearItemErrors();
 
     setForm((current) => {
       if (!current) return current;
@@ -274,7 +260,9 @@ export default function QuotationVersionFormPage() {
 
       if (existing) {
         setItemsNotice(
-          `${product.name_en ?? product.name_mm} is already in this draft; its quantity was increased by 1.`,
+          t('versionAlreadyInDraft', {
+            name: product.name_en ?? product.name_mm,
+          }),
         );
 
         return {
@@ -289,10 +277,16 @@ export default function QuotationVersionFormPage() {
 
       return { ...current, items: [...current.items, catalogVersionLine(product)] };
     });
+  };
 
+  const closeCatalogPicker = () => {
     setCatalogOpen(false);
-    setCatalogQuery('');
-    setCatalogResults(null);
+    window.requestAnimationFrame(() => catalogTriggerRef.current?.focus());
+  };
+
+  const selectCatalogProduct = (product: Product) => {
+    addCatalogProduct(product);
+    closeCatalogPicker();
   };
 
   const addMissingRequestItems = () => {
@@ -301,19 +295,105 @@ export default function QuotationVersionFormPage() {
     const missingLines = missingRequestItemLines(context.requestItems, form.items);
 
     if (missingLines.length === 0) {
-      setItemsNotice('All request items are already included in this version.');
+      setItemsNotice(t('versionAllRequestItemsIncluded'));
       return;
     }
 
     setItemsNotice(
-      `${missingLines.length} request ${missingLines.length === 1 ? 'item' : 'items'} added. Review quantities and prices before saving.`,
+      t('versionAddedMissingItems', {
+        count: missingLines.length,
+        itemLabel: t(missingLines.length === 1 ? 'item' : 'itemsPlural'),
+      }),
     );
+    clearItemErrors();
     setForm((current) =>
       current ? { ...current, items: [...current.items, ...missingLines] } : current,
     );
   };
 
   const fieldError = (key: string): string | null => fieldErrors[key]?.[0] ?? null;
+
+  const clearFieldErrors = (keys: string[]) => {
+    if (keys.length === 0) return;
+
+    setFieldErrors((current) => {
+      let changed = false;
+      const next = { ...current };
+
+      for (const key of keys) {
+        if (key in next) {
+          delete next[key];
+          changed = true;
+        }
+      }
+
+      return changed ? next : current;
+    });
+  };
+
+  const clearItemErrors = () => {
+    setFieldErrors((current) => {
+      const next: Record<string, string[]> = {};
+
+      for (const [key, messages] of Object.entries(current)) {
+        if (!key.startsWith('items.')) next[key] = messages;
+      }
+
+      return next;
+    });
+  };
+
+  const fieldIdForError = (key: string): string | null => {
+    if (!form) return null;
+
+    if (key.startsWith('items.')) {
+      const [, indexText, field] = key.split('.');
+      const index = Number(indexText);
+      const item = form.items[index];
+
+      if (!item || !field) return null;
+
+      const ids: Record<string, string> = {
+        product_name: `name-${item.key}`,
+        unit: `unit-${item.key}`,
+        sku: `sku-${item.key}`,
+        quantity: `quantity-${item.key}`,
+        unit_price: `unit-price-${item.key}`,
+        discount: `line-discount-${item.key}`,
+        delivery_date: `delivery-date-${item.key}`,
+        warranty_note: `warranty-${item.key}`,
+        supplier_note: `supplier-note-${item.key}`,
+      };
+
+      return ids[field] ?? null;
+    }
+
+    const ids: Record<string, string> = {
+      service_fee_percentage: 'service-fee',
+      valid_until: 'valid-until',
+      discount: 'quotation-discount',
+      delivery_fee: 'delivery-fee',
+      payment_terms: 'payment-terms',
+      admin_note: 'admin-note',
+    };
+
+    return ids[key] ?? null;
+  };
+
+  const focusFirstError = (errors: Record<string, string[]>) => {
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey) return;
+
+    requestAnimationFrame(() => {
+      const id = fieldIdForError(firstKey);
+      const element = id ? document.getElementById(id) : null;
+
+      if (!element) return;
+
+      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      element.focus({ preventScroll: true });
+    });
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -322,9 +402,11 @@ export default function QuotationVersionFormPage() {
     setGeneralError(null);
     setFieldErrors({});
 
-    const localError = localVersionError(form);
-    if (localError) {
-      setGeneralError(localError);
+    const localErrors = localVersionErrors(form);
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      setGeneralError(null);
+      focusFirstError(localErrors);
       return;
     }
 
@@ -339,12 +421,14 @@ export default function QuotationVersionFormPage() {
     setSaving(false);
 
     if (!response.success) {
-      setFieldErrors(response.errors ?? {});
+      const errors = response.errors ?? {};
+      setFieldErrors(errors);
       setGeneralError(
         response.errors
           ? null
           : response.message ?? 'The quotation draft could not be saved.',
       );
+      focusFirstError(errors);
       return;
     }
 
@@ -456,28 +540,28 @@ export default function QuotationVersionFormPage() {
         <section className="overflow-hidden rounded-lg border border-rule bg-plate">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-rule bg-gray-50 px-4 py-3">
             <div>
-              <h2 className="text-base font-semibold text-ink">Confirmed quotation lines</h2>
-              <p className="mt-1 text-xs text-gray-600">
-                Items come from the request. Manual lines are free-text items that are not in the
-                catalog.
-              </p>
+              <h2 className="text-base font-semibold text-ink">{t('versionConfirmedLines')}</h2>
+              <p className="mt-1 text-xs text-gray-600">{t('versionConfirmedLinesHint')}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
+                ref={catalogTriggerRef}
                 type="button"
-                onClick={() => setCatalogOpen((open) => !open)}
+                onClick={() => setCatalogOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={catalogOpen}
                 className={secondaryButtonClass}
               >
                 <span aria-hidden="true" className="mr-1 text-base leading-none">
                   +
                 </span>
-                Add catalog item
+                {t('versionAddCatalogItem')}
               </button>
               <button type="button" onClick={addManualLine} className={secondaryButtonClass}>
                 <span aria-hidden="true" className="mr-1 text-base leading-none">
                   +
                 </span>
-                Add manual line
+                {t('versionAddManualLine')}
               </button>
               <button
                 type="button"
@@ -485,105 +569,25 @@ export default function QuotationVersionFormPage() {
                 disabled={missingRequestItemCount === 0}
                 title={
                   missingRequestItemCount === 0
-                    ? 'All request items are already included in this version.'
-                    : 'Add the customer request items missing from this draft.'
+                    ? t('versionAllRequestItemsIncluded')
+                    : t('versionAddMissingItemsHint')
                 }
                 className={secondaryButtonClass}
               >
                 <span aria-hidden="true" className="mr-1 text-base leading-none">
                   +
                 </span>
-                Add missing request items
+                {t('versionAddMissingItems')}
                 {missingRequestItemCount > 0 ? ` (${missingRequestItemCount})` : ''}
               </button>
               <p className="text-xs text-gray-500">
-                {form.items.length} {form.items.length === 1 ? 'line' : 'lines'}
+                {t('versionLineCount', {
+                  count: form.items.length,
+                  lineLabel: t(form.items.length === 1 ? 'line' : 'lines'),
+                })}
               </p>
             </div>
           </div>
-
-          {catalogOpen ? (
-            <div className="border-b border-rule bg-white p-4">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="version-catalog-search"
-                  className="block text-sm font-medium text-gray-900"
-                >
-                  Find a catalog product
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setCatalogOpen(false)}
-                  aria-label="Close catalog search"
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100"
-                >
-                  <FiX aria-hidden="true" className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-2 flex items-center gap-2 rounded-lg border border-rule bg-white px-3">
-                <FiSearch aria-hidden="true" className="h-4 w-4 flex-none text-gray-400" />
-                <input
-                  id="version-catalog-search"
-                  type="text"
-                  value={catalogQuery}
-                  onChange={(event) => setCatalogQuery(event.target.value)}
-                  className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none"
-                  placeholder="Name, SKU, brand or model"
-                  autoComplete="off"
-                />
-                {catalogBusy ? (
-                  <FiLoader aria-hidden="true" className="h-4 w-4 animate-spin text-gray-400" />
-                ) : null}
-              </div>
-
-              {catalogResults ? (
-                catalogResults.length === 0 ? (
-                  <p className="mt-2 text-xs text-gray-500">
-                    No catalog product matches. Use “Add manual line” instead.
-                  </p>
-                ) : (
-                  <ul className="mt-2 divide-y divide-rule rounded-lg border border-rule">
-                    {catalogResults.map((product) => (
-                      <li key={product.id}>
-                        <button
-                          type="button"
-                          onClick={() => addCatalogProduct(product)}
-                          className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50"
-                        >
-                          <img
-                            src={product.photo_url ?? FALLBACK_THUMB}
-                            alt=""
-                            className="h-9 w-9 rounded border border-rule object-cover"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-medium text-ink">
-                              {product.name_en ?? product.name_mm}
-                            </span>
-                            <span className="block text-xs text-gray-500">
-                              {[product.sku, product.unit, product.supplier?.shop_name]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </span>
-                          {product.price ? (
-                            <span className="text-xs text-gray-600">
-                              {formatMMK(
-                                product.price.discount_price !== null &&
-                                  product.price.discount_price > 0 &&
-                                  product.price.discount_price < product.price.retail_price
-                                  ? product.price.discount_price
-                                  : product.price.retail_price,
-                              )}
-                            </span>
-                          ) : null}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              ) : null}
-            </div>
-          ) : null}
 
           {form.items.length === 0 ? (
             <div className="p-6">
@@ -597,19 +601,19 @@ export default function QuotationVersionFormPage() {
                 <div key={item.key} className="space-y-4 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-3">
-                      <img
-                        src={item.photo_url ?? FALLBACK_THUMB}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
+                      <ProductThumb
+                        src={item.photo_url}
+                        name={item.product_name}
+                        alt={item.product_name || 'Product'}
+                        initialClassName="text-xl"
                         className="h-14 w-14 flex-none rounded-lg border border-rule bg-gray-50 object-cover"
                       />
                       <div className="min-w-0">
                         <h3 className="text-sm font-semibold text-ink">
-                          {item.product_name || 'Manual line'}
+                          {item.product_name || t('versionManualLine')}
                           {item.is_manual ? (
                             <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-                              Manual
+                              {t('versionManualBadge')}
                             </span>
                           ) : null}
                         </h3>
@@ -670,9 +674,24 @@ export default function QuotationVersionFormPage() {
                           maxLength={50}
                           value={item.unit}
                           onChange={(event) => updateLine(item.key, { unit: event.target.value })}
-                          className={`${inputClass(false)} mt-1`}
+                          aria-invalid={Boolean(fieldError(`items.${index}.unit`)) || undefined}
+                          aria-describedby={
+                            fieldError(`items.${index}.unit`)
+                              ? `unit-error-${item.key}`
+                              : undefined
+                          }
+                          className={`${inputClass(Boolean(fieldError(`items.${index}.unit`)))} mt-1`}
                           placeholder="e.g. bag, pcs"
                         />
+                        {fieldError(`items.${index}.unit`) ? (
+                          <p
+                            id={`unit-error-${item.key}`}
+                            role="alert"
+                            className="mt-1 text-sm text-red-600"
+                          >
+                            {fieldError(`items.${index}.unit`)}
+                          </p>
+                        ) : null}
                       </div>
                       <div>
                         <label
@@ -689,8 +708,23 @@ export default function QuotationVersionFormPage() {
                           onChange={(event) =>
                             updateLine(item.key, { sku: event.target.value || null })
                           }
-                          className={`${inputClass(false)} mt-1`}
+                          aria-invalid={Boolean(fieldError(`items.${index}.sku`)) || undefined}
+                          aria-describedby={
+                            fieldError(`items.${index}.sku`)
+                              ? `sku-error-${item.key}`
+                              : undefined
+                          }
+                          className={`${inputClass(Boolean(fieldError(`items.${index}.sku`)))} mt-1`}
                         />
+                        {fieldError(`items.${index}.sku`) ? (
+                          <p
+                            id={`sku-error-${item.key}`}
+                            role="alert"
+                            className="mt-1 text-sm text-red-600"
+                          >
+                            {fieldError(`items.${index}.sku`)}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   ) : null}
@@ -826,8 +860,25 @@ export default function QuotationVersionFormPage() {
                         onChange={(event) =>
                           updateLine(item.key, { warranty_note: event.target.value })
                         }
-                        className={`${inputClass(false)} mt-1`}
+                        aria-invalid={
+                          Boolean(fieldError(`items.${index}.warranty_note`)) || undefined
+                        }
+                        aria-describedby={
+                          fieldError(`items.${index}.warranty_note`)
+                            ? `warranty-error-${item.key}`
+                            : undefined
+                        }
+                        className={`${inputClass(Boolean(fieldError(`items.${index}.warranty_note`)))} mt-1`}
                       />
+                      {fieldError(`items.${index}.warranty_note`) ? (
+                        <p
+                          id={`warranty-error-${item.key}`}
+                          role="alert"
+                          className="mt-1 text-sm text-red-600"
+                        >
+                          {fieldError(`items.${index}.warranty_note`)}
+                        </p>
+                      ) : null}
                     </div>
 
                     <div>
@@ -845,8 +896,25 @@ export default function QuotationVersionFormPage() {
                         onChange={(event) =>
                           updateLine(item.key, { supplier_note: event.target.value })
                         }
-                        className={`${inputClass(false)} mt-1`}
+                        aria-invalid={
+                          Boolean(fieldError(`items.${index}.supplier_note`)) || undefined
+                        }
+                        aria-describedby={
+                          fieldError(`items.${index}.supplier_note`)
+                            ? `supplier-note-error-${item.key}`
+                            : undefined
+                        }
+                        className={`${inputClass(Boolean(fieldError(`items.${index}.supplier_note`)))} mt-1`}
                       />
+                      {fieldError(`items.${index}.supplier_note`) ? (
+                        <p
+                          id={`supplier-note-error-${item.key}`}
+                          role="alert"
+                          className="mt-1 text-sm text-red-600"
+                        >
+                          {fieldError(`items.${index}.supplier_note`)}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -1057,6 +1125,12 @@ export default function QuotationVersionFormPage() {
           </aside>
         </div>
       </form>
+
+      <CatalogProductPickerDialog
+        open={catalogOpen}
+        onClose={closeCatalogPicker}
+        onSelect={selectCatalogProduct}
+      />
     </div>
   );
 }

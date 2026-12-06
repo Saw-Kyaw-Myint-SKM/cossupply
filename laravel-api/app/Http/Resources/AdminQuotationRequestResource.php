@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\IntakeChannel;
 use App\Models\QuotationRequest;
 use App\Models\SupplierCommunication;
 use Illuminate\Http\Request;
@@ -39,6 +40,18 @@ class AdminQuotationRequestResource extends JsonResource
             'customer_note' => $this->customer_note,
             'status' => $this->status->value,
             'source' => $this->source ?? 'customer',
+            'intake_channel' => $this->intake_channel?->value,
+            'source_file_name' => $this->source_file_name,
+            'import_row_count' => $this->import_row_count,
+            'unmatched_item_count' => $this->unmatched_item_count,
+            'has_import_data' => $this->relationLoaded('import') && $this->import !== null,
+            'import_data_deleted' => $this->intake_channel === IntakeChannel::EXCEL
+                && $this->relationLoaded('import')
+                && $this->import === null,
+            'can_delete_import' => $this->relationLoaded('import')
+                && $this->import !== null
+                && $this->status->value === 'ACCEPTED'
+                && (bool) $request->user()?->isSuperAdmin(),
             'can_edit_items' => $this->isAdminAuthored()
                 && ! in_array($this->status->value, ['ACCEPTED', 'REJECTED', 'CANCELLED'], true),
             'created_by_admin' => $this->relationLoaded('createdByAdmin') && $this->createdByAdmin !== null
@@ -51,6 +64,12 @@ class AdminQuotationRequestResource extends JsonResource
             ] : null),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
+            'import' => $this->whenLoaded(
+                'import',
+                fn (): ?QuotationRequestImportResource => $this->import !== null
+                    ? new QuotationRequestImportResource($this->import)
+                    : null,
+            ),
             'items' => QuotationItemResource::collection($this->whenLoaded('items')),
             'suppliers' => $this->whenLoaded('items', fn (): array => $this->supplierGroups($request)),
             'communications' => SupplierCommunicationResource::collection($this->whenLoaded('communications')),

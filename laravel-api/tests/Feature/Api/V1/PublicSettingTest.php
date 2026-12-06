@@ -28,12 +28,15 @@ class PublicSettingTest extends TestCase
         $settings = $response->json('data.settings');
 
         $this->assertSame([
+            'ai_support_enabled',
             'company_address',
             'company_email',
             'company_name',
             'company_phone',
             'storefront_supplier_display',
         ], array_keys($settings));
+
+        $this->assertFalse($settings['ai_support_enabled']);
 
         // Internal operational settings stay behind the admin token.
         $this->assertArrayNotHasKey('quotation_validity_days', $settings);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Quotation;
 
+use App\Enums\IntakeChannel;
 use App\Models\Admin;
 use App\Models\Customer;
 use App\Models\QuotationRequest;
@@ -25,6 +26,7 @@ class QuotationRequestService
         private readonly QuotationNumberGenerator $quotationNumbers,
         private readonly NotificationService $notifications,
         private readonly QuotationItemSnapshotService $itemSnapshots,
+        private readonly QuotationRequestImportService $imports,
         private readonly AuditLogService $auditLogs,
     ) {}
 
@@ -40,6 +42,12 @@ class QuotationRequestService
     public function submit(Customer $customer, array $data): QuotationRequest
     {
         $request = DB::transaction(function () use ($customer, $data): QuotationRequest {
+            $hasManualItems = collect($data['items'])->contains(
+                fn ($item): bool => is_array($item)
+                    && (! isset($item['product_id']) || $item['product_id'] === null),
+            );
+            $hasImport = isset($data['import']) && is_array($data['import']);
+
             // quotation_number is NOT NULL, so the row is first persisted
             // with a unique placeholder and immediately re-keyed to the
             // id-derived number inside the same transaction.
@@ -56,6 +64,9 @@ class QuotationRequestService
                 'landmark' => $data['landmark'] ?? null,
                 'required_delivery_date' => $data['required_delivery_date'] ?? null,
                 'customer_note' => $data['customer_note'] ?? null,
+                'intake_channel' => $hasImport
+                    ? IntakeChannel::EXCEL
+                    : ($hasManualItems ? IntakeChannel::MANUAL : IntakeChannel::CART),
             ]);
 
             $request->update(['quotation_number' => $this->quotationNumbers->generate($request)]);
@@ -75,6 +86,10 @@ class QuotationRequestService
 
             if ($manualItems !== []) {
                 $this->itemSnapshots->appendManual($request, $manualItems);
+            }
+
+            if ($hasImport) {
+                $this->imports->create($request, $data['import']);
             }
 
             return $request->refresh();
@@ -116,6 +131,7 @@ class QuotationRequestService
                 'required_delivery_date' => $data['required_delivery_date'] ?? null,
                 'customer_note' => $data['customer_note'] ?? null,
                 'source' => 'admin',
+                'intake_channel' => IntakeChannel::ADMIN,
                 'created_by_admin_id' => $admin->id,
             ]);
 

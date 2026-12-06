@@ -28,8 +28,8 @@ use Throwable;
  * Admin management of products together with their price and stock rows.
  *
  * Publishing is guarded: a product can only become PUBLISHED when its
- * supplier and category are active, it has a photo and its retail price is
- * greater than zero. Every catalog mutation is audited.
+ * supplier and category are active and its retail price is greater than
+ * zero. Photos are optional. Every catalog mutation is audited.
  */
 class ProductService
 {
@@ -404,10 +404,6 @@ class ProductService
 
         if ($category === null || $category->status !== Category::STATUS_ACTIVE) {
             $errors['category_id'][] = 'The product category must exist and be active before publishing.';
-        }
-
-        if ($product->photo === null || trim($product->photo) === '') {
-            $errors['photo'][] = 'A photo is required before publishing a product.';
         }
 
         $price = $product->prices()->orderBy('id')->first();

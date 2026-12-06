@@ -19,7 +19,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiTrash2 } from 'react-icons/fi';
 import {
   Alert,
-  FALLBACK_THUMB,
   Field,
   LoadingPanel,
   PageHeader,
@@ -40,8 +39,15 @@ import { useAuth, type User } from '../../../lib/auth-context';
 import { useCart } from '../../../lib/cart-context';
 import { useI18n, type TranslationKey, type Translator } from '../../../lib/i18n-context';
 import { formatMMK } from '../../../lib/money';
-import { lineKey, needsSupplierConfirmation } from '../../../lib/cart-storage';
-import type { QuotationRequest } from '../api/quotationsApi';
+import { lineKey, needsSupplierConfirmation, type CartItem } from '../../../lib/cart-storage';
+import {
+  matchQuotationImport,
+  type ImportMatchResult,
+  type QuotationRequest,
+  type QuotationRequestImportInput,
+} from '../api/quotationsApi';
+import ExcelImportCard from '../components/ExcelImportCard';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import {
   buildQuotationRequestPayload,
   emptyManualQuotationItem,
@@ -53,6 +59,13 @@ import {
   type ManualQuotationItemState,
   type QuotationContactState,
 } from '../lib/quotationForm';
+import {
+  downloadImportTemplate,
+  ImportFileError,
+  parseImportFile,
+  type ImportFileErrorCode,
+  type ParsedImport,
+} from '../lib/quotationItemImport';
 import { submitQuotationRequest } from '../lib/submitQuotationRequest';
 
 const ADDRESS_PAGE_SIZE = 50; // the picker never pages; 50 covers MVP books
@@ -83,11 +96,17 @@ const MANUAL_FIELDS: Array<{
   { key: 'landmark', labelKey: 'landmark', required: false },
 ];
 
-export default function QuotationRequestFormPage() {
-  const { t, displayName } = useI18n();
+export default function QuotationRequestFormPage({
+  requestMode = 'cart',
+}: {
+  /** `excel` is the Excel/CSV-only request page. */
+  requestMode?: 'cart' | 'excel';
+}) {
+  const { t } = useI18n();
   const { items, clear } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const isExcelMode = requestMode === 'excel';
 
   // Load state
   const [addresses, setAddresses] = useState<CustomerAddress[] | null>(null);
@@ -105,6 +124,17 @@ export default function QuotationRequestFormPage() {
   const [requiredDeliveryDate, setRequiredDeliveryDate] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [manualItems, setManualItems] = useState<ManualQuotationItemState[]>([]);
+
+  // Excel-only request mode: parsed file reference rows plus the editable
+  // accepted rows that become request items.
+  const [parsedImport, setParsedImport] = useState<ParsedImport | null>(null);
+  const [excelRows, setExcelRows] = useState<ManualQuotationItemState[]>([]);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importMatches, setImportMatches] = useState<Record<number, ImportMatchResult>>({});
+  const [matchBusy, setMatchBusy] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const matchRequestRef = useRef(0);
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
@@ -206,6 +236,92 @@ export default function QuotationRequestFormPage() {
     setManualItems((current) => current.filter((item) => item.key !== key));
   };
 
+  const updateExcelRow = (key: string, patch: Partial<ManualQuotationItemState>) => {
+    setExcelRows((current) =>
+      current.map((row) => (row.key === key ? { ...row, ...patch } : row)),
+    );
+
+    // A changed name/SKU invalidates the preflight suggestion for that row.
+    if (patch.product_name !== undefined || patch.sku !== undefined) {
+      setImportMatches({});
+    }
+  };
+
+  const removeExcelRow = (key: string) => {
+    setExcelRows((current) => current.filter((row) => row.key !== key));
+  };
+
+  const handleSelectImportFile = async (file: File) => {
+    setImportBusy(true);
+    setImportError(null);
+    setItemErrors([]);
+    setBanner(null);
+    setImportMatches({});
+    setMatchError(null);
+    matchRequestRef.current += 1;
+    const requestToken = matchRequestRef.current;
+
+    let parsed: ParsedImport;
+
+    try {
+      parsed = await parseImportFile(file);
+    } catch (error) {
+      setParsedImport(null);
+      setExcelRows([]);
+      setImportBusy(false);
+      setImportError(
+        error instanceof ImportFileError
+          ? importErrorMessage(error.code, t)
+          : t('excelImportReadFailed'),
+      );
+      return;
+    }
+
+    setParsedImport(parsed);
+    setExcelRows(
+      parsed.acceptedRows.map((row) => ({
+        key: `excel-${row.rowNumber}-${Math.random().toString(36).slice(2, 8)}`,
+        product_name: row.productName,
+        sku: row.sku,
+        sourceRowNumber: row.rowNumber,
+        quantity: String(row.quantity ?? 1),
+        unit: row.unit,
+      })),
+    );
+    setImportBusy(false);
+    setMatchBusy(true);
+
+    try {
+      const matchResponse = await matchQuotationImport(
+        parsed.rows.map((row) => ({
+          row_number: row.rowNumber,
+          product_name: row.productName === '' ? null : row.productName,
+          sku: row.sku === '' ? null : row.sku,
+        })),
+      );
+
+      if (requestToken !== matchRequestRef.current) return;
+
+      if (matchResponse.success && matchResponse.data) {
+        const matches: Record<number, ImportMatchResult> = {};
+        for (const match of matchResponse.data.matches) {
+          matches[match.row_number] = match;
+        }
+        setImportMatches(matches);
+      } else {
+        setMatchError(t('excelCatalogUnavailable'));
+      }
+    } catch {
+      if (requestToken === matchRequestRef.current) {
+        setMatchError(t('excelCatalogUnavailable'));
+      }
+    } finally {
+      if (requestToken === matchRequestRef.current) {
+        setMatchBusy(false);
+      }
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -213,6 +329,30 @@ export default function QuotationRequestFormPage() {
     setFormErrors({});
     setAddressFieldErrors({});
     setItemErrors([]);
+    setImportError(null);
+
+    if (isExcelMode && (!parsedImport || excelRows.length === 0)) {
+      setImportError(t('excelImportRequired'));
+      setBanner(t('excelImportRequired'));
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    const importMeta: QuotationRequestImportInput | null =
+      isExcelMode && parsedImport
+        ? {
+            file_name: parsedImport.fileName.slice(0, 255),
+            file_type: parsedImport.fileType,
+            rows: parsedImport.rows.map((row) => ({
+              row_number: row.rowNumber,
+              product_name:
+                row.productName === '' ? null : row.productName.slice(0, 255),
+              sku: row.sku === '' ? null : row.sku.slice(0, 100),
+              quantity: row.quantity,
+              unit: row.unit === '' ? null : row.unit.slice(0, 50),
+            })),
+          }
+        : null;
 
     const built = buildQuotationRequestPayload({
       contact,
@@ -221,7 +361,8 @@ export default function QuotationRequestFormPage() {
       manual,
       addresses: addresses ?? [],
       items,
-      manualItems,
+      manualItems: isExcelMode ? excelRows : manualItems,
+      importMeta,
       requiredDeliveryDate,
       customerNote,
       t,
@@ -244,6 +385,8 @@ export default function QuotationRequestFormPage() {
       addressInput: built.addressInput,
       t,
       // Cart clearing is isolated inside the helper and only fires on 201.
+      // Both request modes own the browser cart once order-list items are
+      // included.
       clearCart: clear,
     });
 
@@ -276,13 +419,15 @@ export default function QuotationRequestFormPage() {
   // ---------- Early states ----------
 
   if (submitted) {
-    return <SubmittedView quotation={submitted} t={t} />;
+    return <SubmittedView quotation={submitted} t={t} isExcel={isExcelMode} />;
   }
 
   if (loadError && (loadError.needsLogin || addresses === null)) {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('requestQuotationTitle')} />
+        <PageHeader
+          title={t(isExcelMode ? 'excelRequestTitle' : 'requestQuotationTitle')}
+        />
         <div className="rounded-lg border border-red-200 bg-red-50 p-6" role="alert">
           <h2 className="text-lg font-semibold text-red-800">
             {t('quotationFormUnavailable')}
@@ -314,7 +459,9 @@ export default function QuotationRequestFormPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <PageHeader title={t('requestQuotationTitle')} />
+        <PageHeader
+          title={t(isExcelMode ? 'excelRequestTitle' : 'requestQuotationTitle')}
+        />
         <LoadingPanel label={t('preparingQuotationRequest')} />
       </div>
     );
@@ -331,9 +478,23 @@ export default function QuotationRequestFormPage() {
   return (
     <form onSubmit={handleSubmit} className="pb-28 space-y-6 sm:pb-0" aria-busy={submitting}>
       <PageHeader
-        title={t('requestQuotationTitle')}
-        description={t('quotationRequestDescription')}
+        title={t(isExcelMode ? 'excelRequestTitle' : 'requestQuotationTitle')}
+        description={t(
+          isExcelMode ? 'excelRequestDescription' : 'quotationRequestDescription',
+        )}
+        action={
+          <Link
+            to={isExcelMode ? '/quotations/new' : '/quotations/new/excel'}
+            className={secondaryButtonClass}
+          >
+            {t(isExcelMode ? 'cartModeSwitch' : 'excelModeSwitch')}
+          </Link>
+        }
       />
+
+      {isExcelMode && items.length > 0 ? (
+        <Alert tone="info">{t('excelCartIncluded', { count: items.length })}</Alert>
+      ) : null}
 
       {banner ? (
         <Alert tone="error">
@@ -348,6 +509,45 @@ export default function QuotationRequestFormPage() {
         </Alert>
       ) : null}
 
+      {isExcelMode ? (
+        <>
+          {items.length > 0 ? (
+            <section className="space-y-3" aria-label={t('excelCartItemsTitle')}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-base font-semibold text-ink">
+                  {t('excelCartItemsTitle')}
+                </h2>
+                <p className="text-xs text-gray-500">
+                  {t('orderListSummaryCount', {
+                    units: itemCount,
+                    unitLabel: t(itemCount === 1 ? 'unit' : 'units'),
+                    lines: items.length,
+                    lineLabel: t(items.length === 1 ? 'line' : 'lines'),
+                  })}
+                </p>
+              </div>
+              <CartLineCards items={items} itemErrors={itemErrors} />
+            </section>
+          ) : null}
+
+          <ExcelImportCard
+            parsed={parsedImport}
+            rows={excelRows}
+            matches={importMatches}
+            busy={importBusy}
+            matchBusy={matchBusy}
+            matchError={matchError}
+            error={importError}
+            itemErrors={itemErrors}
+            itemIndexOffset={items.length}
+            onSelectFile={(file) => void handleSelectImportFile(file)}
+            onUpdateRow={updateExcelRow}
+            onRemoveRow={removeExcelRow}
+            onDownloadTemplate={downloadImportTemplate}
+          />
+        </>
+      ) : (
+        <>
       {/* Order summary derived from the cart snapshot lines, one card per line. */}
       <section className="space-y-3" aria-label={t('orderListSummary')}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -366,68 +566,7 @@ export default function QuotationRequestFormPage() {
           ) : null}
         </div>
 
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {items.map((item, index) => {
-            const quantityError = itemErrors.find(
-              (error) => error.key === `items.${index}.quantity`,
-            );
-
-            return (
-              <li
-                key={lineKey(item)}
-                className="flex h-full flex-col rounded-xl border border-rule bg-plate p-3.5 shadow-sm motion-safe:transition-all hover:border-primary/30 hover:shadow-md"
-              >
-                <div className="flex items-start gap-3">
-                  <img
-                    src={item.photo_url ?? FALLBACK_THUMB}
-                    alt={displayName(item)}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-14 w-14 flex-none rounded-lg object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug text-gray-900">
-                      {displayName(item)}
-                    </p>
-                    {item.variant_label ? (
-                      <p className="mt-0.5 text-xs font-medium text-accent">
-                        {item.variant_label}
-                      </p>
-                    ) : null}
-                    <p className="mt-0.5 truncate text-xs text-gray-500">
-                      {item.supplier_name ?? t('supplierDefault')}
-                      {item.sku ? ` · ${t('sku', { sku: item.sku })}` : ''}
-                    </p>
-                  </div>
-                  <span className="flex-none rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
-                    ×{item.quantity}
-                  </span>
-                </div>
-
-                <div className="mt-3 border-t border-rule pt-3">
-                  <p className="text-[11px] text-gray-500">
-                    {t('displayPrice')} · {formatMMK(item.unit_price)} {t('mmk')}
-                    {item.unit ? ` / ${item.unit}` : ''}
-                  </p>
-                  <p className="mt-0.5 text-sm font-semibold text-ink">
-                    {formatMMK(item.unit_price * item.quantity)} {t('mmk')}
-                  </p>
-                </div>
-
-                {needsSupplierConfirmation(item.stock_status) ? (
-                  <p className="mt-2 rounded-md bg-purple-50 px-2 py-1 text-xs text-purple-800">
-                    {t('lineSupplierConfirmation')}
-                  </p>
-                ) : null}
-                {quantityError ? (
-                  <p role="alert" className="mt-2 text-xs text-red-600">
-                    {quantityError.message}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <CartLineCards items={items} itemErrors={itemErrors} />
 
         <div className="rounded-xl border border-rule bg-plate p-4 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -546,6 +685,8 @@ export default function QuotationRequestFormPage() {
           ) : null}
         </div>
       </section>
+        </>
+      )}
 
       {/* Contact details (request-time snapshot). */}
       <section className="rounded-xl border border-rule bg-plate p-4 shadow-sm sm:p-6" aria-label={t('contactDetails')}>
@@ -854,11 +995,106 @@ export default function QuotationRequestFormPage() {
         <p className="mt-2 text-xs text-gray-500">
           {submitting
             ? t('submittingRequestHint')
-            : t('cartClearAfterSubmit')}
+            : isExcelMode
+              ? t('excelSubmitHint')
+              : t('cartClearAfterSubmit')}
         </p>
       </div>
     </form>
   );
+}
+
+function CartLineCards({
+  items,
+  itemErrors,
+}: {
+  items: CartItem[];
+  itemErrors: Array<{ key: string; message: string }>;
+}) {
+  const { t, displayName } = useI18n();
+
+  return (
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {items.map((item, index) => {
+        const quantityError = itemErrors.find(
+          (error) => error.key === `items.${index}.quantity`,
+        );
+
+        return (
+          <li
+            key={lineKey(item)}
+            className="flex h-full flex-col rounded-xl border border-rule bg-plate p-3.5 shadow-sm motion-safe:transition-all hover:border-primary/30 hover:shadow-md"
+          >
+            <div className="flex items-start gap-3">
+              <ProductThumb
+                src={item.photo_url}
+                name={item.name_en || item.name_mm}
+                alt={displayName(item)}
+                initialClassName="text-xl"
+                className="h-14 w-14 flex-none rounded-lg object-cover"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug text-gray-900">
+                  {displayName(item)}
+                </p>
+                {item.variant_label ? (
+                  <p className="mt-0.5 text-xs font-medium text-accent">
+                    {item.variant_label}
+                  </p>
+                ) : null}
+                <p className="mt-0.5 truncate text-xs text-gray-500">
+                  {item.supplier_name ?? t('supplierDefault')}
+                  {item.sku ? ` · ${t('sku', { sku: item.sku })}` : ''}
+                </p>
+              </div>
+              <span className="flex-none rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                ×{item.quantity}
+              </span>
+            </div>
+
+            <div className="mt-3 border-t border-rule pt-3">
+              <p className="text-[11px] text-gray-500">
+                {t('displayPrice')} · {formatMMK(item.unit_price)} {t('mmk')}
+                {item.unit ? ` / ${item.unit}` : ''}
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-ink">
+                {formatMMK(item.unit_price * item.quantity)} {t('mmk')}
+              </p>
+            </div>
+
+            {needsSupplierConfirmation(item.stock_status) ? (
+              <p className="mt-2 rounded-md bg-purple-50 px-2 py-1 text-xs text-purple-800">
+                {t('lineSupplierConfirmation')}
+              </p>
+            ) : null}
+            {quantityError ? (
+              <p role="alert" className="mt-2 text-xs text-red-600">
+                {quantityError.message}
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function importErrorMessage(code: ImportFileErrorCode, t: Translator): string {
+  switch (code) {
+    case 'unsupported_type':
+      return t('excelImportUnsupported');
+    case 'too_large':
+      return t('excelImportTooLarge');
+    case 'too_many_rows':
+      return t('excelImportTooManyRows');
+    case 'too_many_accepted':
+      return t('excelImportTooManyAccepted');
+    case 'no_valid_rows':
+      return t('excelImportNoValidRows');
+    case 'read_failed':
+    default:
+      return t('excelImportReadFailed');
+  }
 }
 
 function itemErrorsFallbackMessage(
@@ -876,7 +1112,15 @@ function itemErrorsFallbackMessage(
 }
 
 /** Post-submit success state (LogicFlow §5: show the quotation number). */
-function SubmittedView({ quotation, t }: { quotation: QuotationRequest; t: Translator }) {
+function SubmittedView({
+  quotation,
+  t,
+  isExcel,
+}: {
+  quotation: QuotationRequest;
+  t: Translator;
+  isExcel: boolean;
+}) {
   return (
     <div className="space-y-6">
       <Alert tone="success">{t('quotationSubmitted')}</Alert>
@@ -939,7 +1183,7 @@ function SubmittedView({ quotation, t }: { quotation: QuotationRequest; t: Trans
         </ul>
 
         <p className="mt-6 border-t border-rule pt-4 text-sm text-gray-600">
-          {t('cartClearedSuccess')}
+          {isExcel ? t('excelRequestSubmittedHint') : t('cartClearedSuccess')}
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">

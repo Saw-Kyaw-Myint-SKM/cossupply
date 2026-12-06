@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { FiSearch } from 'react-icons/fi';
 import {
   Alert,
   EmptyState,
@@ -30,6 +31,14 @@ import { ORDER_STATUSES, PAYMENT_STATUSES } from '../../orders/api/ordersApi';
 import type { OrderStatus, OrderSummary, PaymentStatus } from '../../orders/api/ordersApi';
 import { formatOrderDate } from '../../orders/lib/orderDisplay';
 import { MobileRecordCard, MobileRecordList } from '../../../components/admin-ui/MobileRecordList';
+import {
+  AdminFilterBackdrop,
+  AdminFilterButton,
+  AdminFilterSheetFooter,
+  AdminFilterSheetHandle,
+  adminFilterSheetClass,
+  useAdminFilterSheet,
+} from '../../../components/admin-ui/AdminFilterDialog';
 
 const PER_PAGE = 15;
 
@@ -45,6 +54,9 @@ export default function OrderListPage() {
   const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useAdminFilterSheet(filtersOpen, () => setFiltersOpen(false));
 
   useEffect(() => {
     let cancelled = false;
@@ -146,27 +158,71 @@ export default function OrderListPage() {
     <div className="space-y-6">
       {header}
 
-      <form
-        onSubmit={submitSearch}
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-rule bg-plate p-4"
-      >
-        <div className="min-w-0 flex-1 sm:max-w-xs">
-          <label htmlFor="order-search" className="block text-sm font-medium text-ink">
-            Search
-          </label>
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <form
+          onSubmit={submitSearch}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          role="search"
+          aria-label="Search orders"
+        >
           <input
-            id="order-search"
+            id="order-search-mobile"
             type="search"
+            aria-label="Search orders"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             maxLength={100}
             placeholder="Order number, customer, phone…"
-            className={`${inputClass(false)} mt-1`}
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm placeholder:text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
-        </div>
+          <button
+            type="submit"
+            aria-label="Search"
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-primary text-white shadow-sm hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <FiSearch aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </form>
+        <AdminFilterButton
+          activeCount={[statusFilter, paymentFilter, appliedSearch].filter(Boolean).length}
+          onClick={() => setFiltersOpen(true)}
+        />
+      </div>
 
-        <div>
-          <label htmlFor="order-status" className="block text-sm font-medium text-ink">
+      <AdminFilterBackdrop open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+
+      <form
+        onSubmit={submitSearch}
+        role="search"
+        aria-label="Filter orders"
+        className={adminFilterSheetClass(
+          filtersOpen,
+          'rounded-2xl border border-slate-200/60 bg-white p-3 shadow-sm sm:p-4 lg:items-center lg:gap-2',
+          'lg:flex',
+        )}
+      >
+        <AdminFilterSheetHandle />
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <label htmlFor="order-search" className="sr-only">
+              Search orders
+            </label>
+            <FiSearch
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle"
+            />
+            <input
+              id="order-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              maxLength={100}
+              placeholder="Order number, customer, phone…"
+              className={`${inputClass(false)} pl-9`}
+            />
+          </div>
+
+          <label htmlFor="order-status" className="sr-only">
             Order status
           </label>
           <select
@@ -176,7 +232,7 @@ export default function OrderListPage() {
               setStatusFilter(event.target.value);
               setPage(1);
             }}
-            className={`${filterSelectClass} mt-1 w-full sm:w-56`}
+            className={`${filterSelectClass} w-full max-sm:max-w-none sm:w-44`}
           >
             <option value="">All statuses</option>
             {ORDER_STATUSES.map((status) => (
@@ -185,10 +241,8 @@ export default function OrderListPage() {
               </option>
             ))}
           </select>
-        </div>
 
-        <div>
-          <label htmlFor="order-payment-status" className="block text-sm font-medium text-ink">
+          <label htmlFor="order-payment-status" className="sr-only">
             Payment status
           </label>
           <select
@@ -198,7 +252,7 @@ export default function OrderListPage() {
               setPaymentFilter(event.target.value);
               setPage(1);
             }}
-            className={`${filterSelectClass} mt-1 w-full sm:w-52`}
+            className={`${filterSelectClass} w-full max-sm:max-w-none sm:w-44`}
           >
             <option value="">All payments</option>
             {PAYMENT_STATUSES.map((status) => (
@@ -209,16 +263,25 @@ export default function OrderListPage() {
           </select>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button type="submit" className={primaryButtonClass}>
+        <div className="mt-2 flex items-center gap-2 sm:mt-0 lg:ml-2">
+          <button type="submit" className={`${primaryButtonClass} flex-1 sm:flex-none`}>
             Search
           </button>
           {hasFilters ? (
-            <button type="button" onClick={resetFilters} className={secondaryButtonClass}>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className={`${secondaryButtonClass} flex-1 sm:flex-none`}
+            >
               Clear
             </button>
           ) : null}
         </div>
+        <AdminFilterSheetFooter
+          onClose={() => setFiltersOpen(false)}
+          onClear={resetFilters}
+          activeCount={[statusFilter, paymentFilter, appliedSearch].filter(Boolean).length}
+        />
       </form>
 
       {isLoading ? (

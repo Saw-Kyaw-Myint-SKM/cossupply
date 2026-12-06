@@ -18,11 +18,11 @@ import { FiMinus, FiPlus, FiTrash2 } from 'react-icons/fi';
 import {
   Alert,
   EmptyState,
-  FALLBACK_THUMB,
   PageHeader,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { StockLine } from '../../products/components/ProductUi';
 import { useAuth } from '../../../lib/auth-context';
 import { useCart } from '../../../lib/cart-context';
@@ -209,6 +209,12 @@ export default function CartPage() {
           >
             {t('requestManualQuotation')}
           </Link>
+          <Link
+            to="/quotations/new/excel"
+            className={`${secondaryButtonClass} inline-block`}
+          >
+            {t('excelModeSwitch')}
+          </Link>
         </div>
       </div>
     );
@@ -272,11 +278,11 @@ export default function CartPage() {
                       {/* Header: thumbnail + product identity */}
                       <div className="flex min-w-0 gap-4 max-sm:gap-3 sm:flex-1">
                         <Link to={`/products/${item.product_id}`} className="flex-none">
-                          <img
-                            src={item.photo_url ?? FALLBACK_THUMB}
+                          <ProductThumb
+                            src={item.photo_url}
+                            name={item.name_en || item.name_mm}
                             alt={displayName(item)}
-                            loading="lazy"
-                            decoding="async"
+                            initialClassName="text-2xl"
                             className="h-16 w-16 rounded-lg object-cover max-sm:h-14 max-sm:w-14 sm:h-20 sm:w-20"
                           />
                         </Link>

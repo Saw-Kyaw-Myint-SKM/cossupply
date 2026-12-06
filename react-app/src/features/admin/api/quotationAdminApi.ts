@@ -50,6 +50,40 @@ export type QuotationVersionStatus =
 
 export type SupplierContactMethod = 'VIBER' | 'PHONE' | 'EMAIL' | 'TELEGRAM' | 'OTHER';
 
+export type QuotationIntakeChannel = 'cart' | 'manual' | 'excel' | 'admin';
+
+export interface QuotationRequestImportRow {
+  id: number;
+  row_number: number;
+  product_name: string | null;
+  sku: string | null;
+  quantity: number | null;
+  unit: string | null;
+  status: 'accepted' | 'skipped';
+  match_status: 'matched' | 'possible' | 'ambiguous' | 'unmatched';
+  matched_product_id: number | null;
+  matched_product_name: string | null;
+  suggested_products: Array<{
+    id: number;
+    name: string;
+    sku: string | null;
+    unit: string | null;
+  }>;
+  error_message: string | null;
+}
+
+export interface QuotationRequestImport {
+  id: number;
+  quotation_request_id: number;
+  file_name: string;
+  file_type: 'xlsx' | 'csv';
+  parsed_row_count: number;
+  accepted_row_count: number;
+  skipped_row_count: number;
+  created_at: string | null;
+  rows?: QuotationRequestImportRow[];
+}
+
 export interface AdminOption {
   id: number;
   name: string;
@@ -121,6 +155,16 @@ export interface AdminQuotationRequestSummary {
   status: QuotationRequestStatus;
   /** `admin` when the request was compiled by staff on the customer's behalf. */
   source: 'customer' | 'admin';
+  /** How the request entered the system. */
+  intake_channel: QuotationIntakeChannel | null;
+  /** Retained after import row data is deleted. */
+  source_file_name: string | null;
+  import_row_count: number | null;
+  unmatched_item_count: number;
+  has_import_data: boolean;
+  import_data_deleted: boolean;
+  can_delete_import: boolean;
+  import?: QuotationRequestImport | null;
   /** True when the original item snapshots may still be edited. */
   can_edit_items: boolean;
   created_by_admin: { id: number; name: string } | null;
@@ -214,6 +258,8 @@ export interface QuotationRequestListParams {
   page?: number;
   per_page?: number;
   status?: QuotationRequestStatus | '';
+  intake?: QuotationIntakeChannel | '';
+  needs_review?: boolean;
   assigned_admin_id?: number | '';
   unassigned?: boolean;
   search?: string;
@@ -241,6 +287,8 @@ export async function listAdminQuotationRequests(
     page: params.page,
     per_page: params.per_page,
     status: params.status,
+    intake: params.intake,
+    needs_review: params.needs_review ? 1 : undefined,
     assigned_admin_id: params.assigned_admin_id,
     unassigned: params.unassigned ? 1 : undefined,
     search: params.search,
@@ -343,6 +391,29 @@ export async function getAdminQuotationRequest(
   id: number,
 ): Promise<ApiResponse<QuotationRequestDetailResult>> {
   return apiRequest<QuotationRequestDetailResult>(`/admin/quotation-requests/${id}`);
+}
+
+export interface QuotationRequestImportResult {
+  import: QuotationRequestImport | null;
+  import_data_deleted: boolean;
+  file_name: string | null;
+  import_row_count: number | null;
+}
+
+export async function getQuotationRequestImport(
+  requestId: number,
+): Promise<ApiResponse<QuotationRequestImportResult>> {
+  return apiRequest<QuotationRequestImportResult>(
+    `/admin/quotation-requests/${requestId}/import`,
+  );
+}
+
+export async function deleteQuotationRequestImport(
+  requestId: number,
+): Promise<ApiResponse<null>> {
+  return apiRequest(`/admin/quotation-requests/${requestId}/import`, {
+    method: 'DELETE',
+  });
 }
 
 export async function assignQuotationRequest(

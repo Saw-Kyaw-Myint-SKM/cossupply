@@ -7,12 +7,6 @@ import {
   FiTruck,
   FiTrendingUp,
   FiUsers,
-  FiSettings,
-  FiShield,
-  FiGrid,
-  FiMail,
-  FiActivity,
-  FiBell,
   FiRefreshCw,
 } from 'react-icons/fi';
 import { listAdminOrders } from '../api/orderAdminApi';
@@ -22,6 +16,7 @@ import { listSuppliers, type SupplierStatus } from '../api/suppliersApi';
 import { useAuth } from '../../../lib/auth-context';
 import { formatLocalDate, formatLocalNumber } from '../../../lib/localization';
 import { useI18n } from '../../../lib/i18n-context';
+import { AdminDashboardActivity } from '../components/AdminDashboardActivity';
 
 interface StatCardProps {
   title: string;
@@ -111,38 +106,12 @@ function StatCard({
   );
 }
 
-interface QuickLinkProps {
-  to: string;
-  icon: React.ReactNode;
-  label: string;
-  description: string;
-}
-
-function QuickLink({ to, icon, label, description }: QuickLinkProps) {
-  return (
-    <Link
-      to={to}
-      className="group flex items-center gap-3 rounded-xl border border-slate-200/50 bg-white/80 backdrop-blur-sm p-3 hover:border-indigo-200 hover:bg-white hover:shadow-md transition-all"
-    >
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-50 to-purple-50 text-indigo-500 group-hover:from-indigo-500 group-hover:to-purple-500 group-hover:text-white transition-all">
-        {icon}
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-slate-800">{label}</p>
-        <p className="text-xs text-slate-500">{description}</p>
-      </div>
-    </Link>
-  );
-}
-
 /**
  * Admin Dashboard Page
  */
 export default function AdminDashboardPage() {
   const { admin } = useAuth();
   const { locale, t } = useI18n();
-
-  const isSuperAdmin = admin?.role === 'super_admin';
 
   // Order stats
   const [orderTotal, setOrderTotal] = useState<number | null>(null);
@@ -391,7 +360,7 @@ export default function AdminDashboardPage() {
           <StatCard
             title={t('suppliers')}
             icon={<FiUsers className="h-5 w-5 text-white" aria-hidden="true" />}
-            iconBg="bg-gradient-to-br from-amber-400 to-orange-500"
+            iconBg="bg-gradient-to-br from-sky-400 to-cyan-500"
             total={supplierTotal}
             totalLabel="total"
             actionableCount={supplierActive}
@@ -402,81 +371,8 @@ export default function AdminDashboardPage() {
         </div>
       </section>
 
-      {/* Quick Links Section */}
-      <section>
-        <div className="mb-3 flex items-center gap-2">
-          <h2 className="text-base font-semibold text-slate-900">{t('quickLinks')}</h2>
-        </div>
-        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          <QuickLink
-            to="/admin/quotation-requests"
-            icon={<FiClipboard aria-hidden="true" />}
-            label={t('quotationRequests')}
-            description={t('manageCustomerRequests')}
-          />
-          <QuickLink
-            to="/admin/orders"
-            icon={<FiTruck aria-hidden="true" />}
-            label={t('orders')}
-            description={t('confirmAndTrackOrders')}
-          />
-          <QuickLink
-            to="/admin/products"
-            icon={<FiBox aria-hidden="true" />}
-            label={t('products')}
-            description={t('manageProductCatalog')}
-          />
-          <QuickLink
-            to="/admin/suppliers"
-            icon={<FiUsers aria-hidden="true" />}
-            label={t('suppliers')}
-            description={t('manageSupplierPartners')}
-          />
-          <QuickLink
-            to="/admin/categories"
-            icon={<FiGrid aria-hidden="true" />}
-            label={t('categories')}
-            description={t('organizeProductCategories')}
-          />
-          <QuickLink
-            to="/admin/customers"
-            icon={<FiUsers aria-hidden="true" />}
-            label={t('customersTitle')}
-            description={t('readOnlyCustomerDirectory')}
-          />
-          <QuickLink
-            to="/admin/email-logs"
-            icon={<FiMail aria-hidden="true" />}
-            label={t('emailDeliveryLog')}
-            description={t('deliveryErrorsAndResend')}
-          />
-          <QuickLink
-            to="/admin/audit-logs"
-            icon={<FiActivity aria-hidden="true" />}
-            label={t('auditTrail')}
-            description={t('adminActionHistory')}
-          />
-          <QuickLink
-            to="/admin/notifications"
-            icon={<FiBell aria-hidden="true" />}
-            label={t('notifications')}
-            description={t('notificationCenter')}
-          />
-          {isSuperAdmin ? (
-            <QuickLink
-              to="/admin/admin-users"
-              icon={<FiShield aria-hidden="true" />}
-              label={t('adminUsers')}
-              description={t('manageAdminUsers')}
-            />
-          ) : null}
-          <QuickLink
-            to="/admin/settings"
-            icon={<FiSettings aria-hidden="true" />}
-            label={t('settings')}
-            description={t('configureMasterSettings')}
-          />        </div>
-      </section>
+      {/* Activity: date range, period totals and chart */}
+      <AdminDashboardActivity />
     </div>
   );
 }

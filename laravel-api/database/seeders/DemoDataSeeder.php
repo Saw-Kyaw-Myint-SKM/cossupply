@@ -643,9 +643,8 @@ class DemoDataSeeder extends Seeder
      * Resolve the stored photo path for a product index.
      *
      * The last four published products intentionally have no photo so the
-     * UI empty state can be exercised. `products.photo` is NOT NULL, so
-     * the empty state is an empty string, which the public resource maps
-     * to a null photo_url.
+     * UI empty state can be exercised. The empty state is an empty string,
+     * which the public resource maps to a null photo_url.
      */
     private function productPhoto(int $index): string
     {

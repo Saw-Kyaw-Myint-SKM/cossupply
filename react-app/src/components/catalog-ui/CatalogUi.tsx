@@ -259,7 +259,8 @@ export const dangerLinkClass =
 export const inputBaseClass =
   'block w-full rounded-lg border px-3 py-2 text-sm text-ink shadow-sm focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-paper disabled:text-subtle motion-safe:transition-all';
 export const inputNormalClass = 'border-line bg-white focus:border-primary focus:ring-primary/30';
-export const inputErrorClass = 'border-error bg-white focus:border-error focus:ring-error/30';
+export const inputErrorClass =
+  'border-error bg-error-soft/20 ring-2 ring-error/15 focus:border-error focus:ring-error/30 motion-safe:transition-all';
 
 export function inputClass(hasError: boolean): string {
   return `${inputBaseClass} ${hasError ? inputErrorClass : inputNormalClass}`;
@@ -284,16 +285,6 @@ export function joinIds(...ids: Array<string | null | undefined | false>): strin
 }
 
 export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
-
-/**
- * Fallback imagery shown when a product/record has no photo of its own.
- * `FALLBACK_BANNER` suits large stages (hero carousel, product detail);
- * `FALLBACK_THUMB` suits cards, list rows, and cart lines.
- */
-export const FALLBACK_BANNER =
-  'https://ds.ecisolutions.com/pixere.com/ECinteractivePlus/Merrifield-Office-Supply/NewUI/images/banner-img01.jpg';
-export const FALLBACK_THUMB =
-  'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT_3W8JAy115erl-nuzfNpkuKHihXzhYWHdim8ExFPEkw&s=10';
 
 /**
  * Category placeholder imagery. When a category has no image of its own, we
@@ -421,18 +412,20 @@ export function PageHeader({
   );
 }
 
-type AlertTone = 'error' | 'success' | 'warning';
+type AlertTone = 'error' | 'success' | 'warning' | 'info';
 
 const ALERT_TONE_CLASSES: Record<AlertTone, string> = {
   error: 'border-error/30 bg-error-soft text-error',
   success: 'border-success/30 bg-success-soft text-success',
   warning: 'border-warning/30 bg-warning-soft text-warning',
+  info: 'border-primary/30 bg-primary-light text-primary',
 };
 
 const ALERT_TONE_ICONS: Record<AlertTone, ReactNode> = {
   error: <FiAlertCircle aria-hidden="true" className="h-4 w-4 flex-none" />,
   success: <FiCheckCircle aria-hidden="true" className="h-4 w-4 flex-none" />,
   warning: <FiAlertTriangle aria-hidden="true" className="h-4 w-4 flex-none" />,
+  info: <FiInfo aria-hidden="true" className="h-4 w-4 flex-none" />,
 };
 
 export function Alert({
@@ -449,7 +442,7 @@ export function Alert({
   return (
     <div
       id={id}
-      role={tone === 'success' ? 'status' : 'alert'}
+      role={tone === 'error' || tone === 'warning' ? 'alert' : 'status'}
       className={`flex items-start gap-2.5 rounded-xl border p-4 backdrop-blur-sm ${ALERT_TONE_CLASSES[tone]} ${className}`}
     >
       {ALERT_TONE_ICONS[tone]}

@@ -67,6 +67,7 @@ class EmailNotificationService
 
         return match ($type) {
             EmailType::ORDER_CONFIRMED => $this->sendOrderConfirmed($order),
+            EmailType::ORDER_READY_TO_SHIP => $this->sendOrderReadyToShip($order),
             EmailType::ORDER_OUT_FOR_DELIVERY => $this->sendOrderOutForDelivery($order),
             EmailType::PAYMENT_CONFIRMED => $this->sendPaymentConfirmed($order),
             EmailType::ORDER_CANCELLED => $this->sendOrderCancelled($order),
@@ -168,6 +169,23 @@ class EmailNotificationService
             attachmentName: $invoice !== null
                 ? sprintf('%s.pdf', $invoice->invoice_number)
                 : null,
+            error: trim((string) $order->email) === ''
+                ? 'The order has no customer email address.'
+                : null,
+        );
+    }
+
+    public function sendOrderReadyToShip(Order $order): EmailLog
+    {
+        $order->loadMissing('items');
+
+        return $this->deliver(
+            view: 'emails.order-ready-to-ship',
+            data: ['order' => $order],
+            recipient: trim((string) $order->email),
+            subject: sprintf('Order %s is ready to ship', $order->order_number),
+            type: EmailType::ORDER_READY_TO_SHIP,
+            related: $order,
             error: trim((string) $order->email) === ''
                 ? 'The order has no customer email address.'
                 : null,

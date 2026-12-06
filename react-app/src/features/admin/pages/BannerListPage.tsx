@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { FiEdit2, FiPlus, FiSearch, FiTrash2 } from 'react-icons/fi';
 import {
   deleteBanner,
   listBanners,
@@ -28,6 +28,14 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { TableActions } from '../../../components/ui/TableActions';
 import { MobileRecordCard, MobileRecordList } from '../../../components/admin-ui/MobileRecordList';
+import {
+  AdminFilterBackdrop,
+  AdminFilterButton,
+  AdminFilterSheetFooter,
+  AdminFilterSheetHandle,
+  adminFilterSheetClass,
+  useAdminFilterSheet,
+} from '../../../components/admin-ui/AdminFilterDialog';
 import { getBannerTheme } from '../../../lib/banner-themes';
 
 const PER_PAGE = 15;
@@ -63,6 +71,9 @@ export default function BannerListPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useAdminFilterSheet(filtersOpen, () => setFiltersOpen(false));
 
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -268,12 +279,49 @@ export default function BannerListPage() {
 
       {actionError ? <Alert tone="error">{actionError}</Alert> : null}
 
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          role="search"
+          aria-label="Search banners"
+        >
+          <input
+            id="banner-search-mobile"
+            type="search"
+            aria-label="Search banners"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Title (Burmese or English)"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm placeholder:text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-primary text-white shadow-sm hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <FiSearch aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </form>
+        <AdminFilterButton
+          activeCount={[search, status].filter(Boolean).length}
+          onClick={() => setFiltersOpen(true)}
+        />
+      </div>
+
+      <AdminFilterBackdrop open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+
       <form
         onSubmit={handleSearchSubmit}
-        className="flex flex-wrap items-end gap-3 rounded-2xl border border-line/60 bg-white p-4 shadow-sm"
+        className={adminFilterSheetClass(
+          filtersOpen,
+          'flex flex-wrap items-end gap-3 rounded-2xl border border-line/60 bg-white p-4 shadow-sm',
+          'lg:flex',
+        )}
         role="search"
         aria-label="Filter banners"
       >
+        <AdminFilterSheetHandle />
         <div className="min-w-52 flex-1">
           <label htmlFor="banner-search" className="block text-xs font-medium text-gray-500">
             Search
@@ -313,6 +361,11 @@ export default function BannerListPage() {
             Clear filters
           </button>
         ) : null}
+        <AdminFilterSheetFooter
+          onClose={() => setFiltersOpen(false)}
+          onClear={clearFilters}
+          activeCount={[search, status].filter(Boolean).length}
+        />
       </form>
 
       {!isLoading && !loadError && banners !== null && banners.length === 0 ? (

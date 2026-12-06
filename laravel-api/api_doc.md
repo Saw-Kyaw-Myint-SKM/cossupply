@@ -19,6 +19,168 @@ Backend: Laravel 12 REST API (this `laravel-api` directory is the project backen
 
 ---
 
+## GET /api/v1/admin/dashboard/stats
+
+### Task
+
+Admin dashboard activity overview: order, quotation-request and requesting-customer totals with an hourly or daily series.
+
+### Specification
+
+- `specification/BusinessRequirements.md` (admin dashboard overview)
+- `specification/StatusDefinitions.md` (counts are by creation time; no status filter)
+
+### Method
+
+`GET`
+
+### Path
+
+`/api/v1/admin/dashboard/stats`
+
+### Authentication
+
+Required. `auth:sanctum` bearer token with the `admin` ability.
+
+### Roles
+
+Admin (any active authenticated admin; no `super_admin` restriction).
+
+### Request
+
+Query parameters (optional):
+
+| Parameter | Type | Rules | Description |
+| --- | --- | --- | --- |
+| `from` | string | `date_format:Y-m-d` | Inclusive start date in the configured master timezone. Defaults to today. |
+| `to` | string | `date_format:Y-m-d`, `after_or_equal:from` | Inclusive end date. Defaults to `from` (or today when both are omitted). |
+
+A one-day range returns 24 hourly buckets. A longer range returns one bucket per calendar day. The maximum range is 366 days. When only one of `from`/`to` is supplied, it is used as both ends of the range.
+
+### Success response
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "range": {
+      "from": "2026-12-06",
+      "to": "2026-12-06",
+      "timezone": "Asia/Yangon",
+      "granularity": "hour",
+      "bucket_count": 24
+    },
+    "totals": {
+      "orders": 12,
+      "quotation_requests": 9,
+      "requesting_customers": 7
+    },
+    "series": [
+      {
+        "date": "2026-12-06",
+        "hour": 0,
+        "orders": 0,
+        "quotation_requests": 1,
+        "requesting_customers": 1
+      },
+      {
+        "date": "2026-12-06",
+        "hour": 1,
+        "orders": 2,
+        "quotation_requests": 1,
+        "requesting_customers": 1
+      }
+    ]
+  }
+}
+```
+
+Notes:
+
+- Counts use `created_at` (creation time), not the order or quotation status.
+- `orders` counts every order created in the range, regardless of status.
+- `quotation_requests` counts every quotation request created in the range.
+- `requesting_customers` is the number of distinct `customer_id` values on those quotation requests.
+- Bucket-level `requesting_customers` values are distinct per bucket, so their sum can be larger than the range total.
+- The configured `timezone` master setting (fallback `Asia/Yangon`) decides local day and hour boundaries. `granularity` is `hour` when `from` and `to` are the same date and `day` otherwise.
+- Daily buckets use `hour: null` and one `date` per calendar day in the range.
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` | `{"message": "Unauthenticated."}` | Missing/invalid/revoked token |
+| `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Token without the `admin` ability |
+| `422` | `{"success": false, "message": "The date range cannot exceed 366 days."}` | Range wider than 366 calendar days |
+| `422` | Laravel validation shape | Invalid date format, or `to` earlier than `from` |
+
+---
+
+## GET /api/v1/admin/dashboard/counters
+
+### Task
+
+Admin sidebar badges: today's new order and quotation-request totals.
+
+### Specification
+
+- `specification/BusinessRequirements.md` (admin dashboard overview)
+- `specification/StatusDefinitions.md` (counts are by creation time; no status filter)
+
+### Method
+
+`GET`
+
+### Path
+
+`/api/v1/admin/dashboard/counters`
+
+### Authentication
+
+Required. `auth:sanctum` bearer token with the `admin` ability.
+
+### Roles
+
+Admin (any active authenticated admin; no `super_admin` restriction).
+
+### Request
+
+No body, no query parameters.
+
+### Success response
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "date": "2026-12-06",
+    "timezone": "Asia/Yangon",
+    "orders": 3,
+    "quotation_requests": 5
+  }
+}
+```
+
+Notes:
+
+- Counts records created today in the configured master timezone (fallback `Asia/Yangon`).
+- The counters reset at local midnight and are meant for the admin sidebar badges.
+- `orders` counts every order created today, regardless of status.
+- `quotation_requests` counts every quotation request created today.
+
+### Error responses
+
+| Status | Body | Cause |
+| --- | --- | --- |
+| `401` | `{"message": "Unauthenticated."}` | Missing/invalid/revoked token |
+| `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Token without the `admin` ability |
+
+---
+
 ## GET /api/v1/admin/settings
 
 ### Task
@@ -68,6 +230,7 @@ No body, no query parameters.
         "label": "Company Name",
         "description": "Displayed on quotations, orders, and receipts.",
         "is_public": true,
+        "super_admin_only": false,
         "updated_at": "2026-10-17T05:40:36+00:00"
       },
       {
@@ -99,7 +262,9 @@ Notes:
 
 - `value` is returned typed according to `value_type` (`string`, `integer`, or `boolean`).
 - Settings are ordered by `group_name` then `key`.
-- 16 documented keys are seeded by `SettingSeeder` (`company_name`, `company_phone`, `company_email`, `company_address`, `default_currency`, `timezone`, `quotation_number_prefix`, `quotation_validity_days`, `quotation_service_fee_percentage`, `order_number_prefix`, `invoice_number_prefix`, `default_delivery_fee`, `delivery_fee_mode`, `payment_method`, `require_full_payment`, `require_receipt_number`).
+- `super_admin_only` marks settings that only a super admin may change. A regular admin receives `403` when a single or bulk update touches one.
+- 19 documented keys are seeded by `SettingSeeder` (`company_name`, `company_phone`, `company_email`, `company_address`, `default_currency`, `timezone`, `quotation_number_prefix`, `quotation_validity_days`, `quotation_service_fee_percentage`, `order_number_prefix`, `invoice_number_prefix`, `default_delivery_fee`, `delivery_fee_mode`, `payment_method`, `require_full_payment`, `require_receipt_number`, `storefront_supplier_display`, `ai_support_enabled`, `ai_support_daily_message_limit`).
+- `ai_support_daily_message_limit` is super-admin-only. It controls the daily AI support message cap; `AI_SUPPORT_DAILY_MESSAGE_LIMIT` is only the fallback default.
 
 ### Error responses
 
@@ -184,6 +349,7 @@ Per-key validation:
       "label": "Quotation Validity (Days)",
       "description": "Default number of days a sent quotation stays valid.",
       "is_public": false,
+      "super_admin_only": false,
       "updated_at": "2026-10-17T05:40:36+00:00"
     }
   },
@@ -1348,7 +1514,7 @@ Send as `multipart/form-data`. The price and stock fields are flat ("embedded") 
 | `color` | nullable, string, max 100 |
 | `unit` | required, string, max 50 |
 | `package_size` | nullable, string, max 100 |
-| `photo` | required, file: `jpeg`, `jpg`, `png`, `webp`, max 2048 KB |
+| `photo` | nullable, file: `jpeg`, `jpg`, `png`, `webp`, max 2048 KB |
 | `status` | nullable, one of `DRAFT`, `PUBLISHED` (default `DRAFT`) |
 | `retail_price` | required, integer, min 1 (MMK) |
 | `wholesale_price` | nullable, integer, min 0 (MMK) |
@@ -1417,10 +1583,10 @@ Notes for variants:
 Notes:
 
 - When `slug` is omitted it is derived from `name_en` using `Str::slug`; if the derived slug is empty (for example `name_en` is omitted or contains no slug-able characters) or already taken, the request fails with a `slug` validation error.
-- The photo is required and stored on the `public` disk under `products/` with a random 40-character filename; if the create fails, the stored photo is deleted.
+- The photo is optional. When uploaded it is stored on the `public` disk under `products/` with a random 40-character filename; if the create fails, the stored photo is deleted.
 - A price row is always written from the price fields (`retail_price` is required). The `product_prices.updated_by_admin_id` and `last_updated_at` are set to the current admin and now.
 - A stock row is written when any of `stock_quantity`, `stock_status`, `supplier_note` is present. Its `supplier_id` follows the product supplier, `last_confirmed_at` is now, `confirmed_by_admin_id` is the current admin, and `stock_status` defaults to `SUPPLIER_CONFIRMATION_REQUIRED` when omitted.
-- Creating with `status = PUBLISHED` immediately applies the publish rules: supplier must be `ACTIVE`, category must be `ACTIVE`, photo must be present, `retail_price` must be > 0. Violations return `422` with errors keyed by `supplier_id`, `category_id`, `photo` and/or `retail_price`, and nothing is persisted.
+- Creating with `status = PUBLISHED` immediately applies the publish rules: supplier must be `ACTIVE`, category must be `ACTIVE`, and `retail_price` must be > 0. Violations return `422` with errors keyed by `supplier_id`, `category_id` and/or `retail_price`, and nothing is persisted.
 - Audit rows: `product.created`, plus `product.price_updated` and `product.stock_updated`.
 
 ### Success response
@@ -1519,7 +1685,7 @@ Notes:
 | --- | --- | --- |
 | `401` | `{"message": "Unauthenticated."}` | Missing/invalid/revoked token |
 | `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Token without the `admin` ability |
-| `422` | `{"message": "The photo field is required.", "errors": {"photo": ["The photo field is required."]}}` | Missing required field (same shape for `supplier_id`, `category_id`, `name_mm`, `unit`, `retail_price`) |
+| `422` | `{"message": "The supplier id field is required.", "errors": {"supplier_id": ["The supplier id field is required."]}}` | Missing required field (same shape for `category_id`, `name_mm`, `unit`, `retail_price`) |
 | `422` | `{"message": "The discount price must not be greater than the retail price.", "errors": {"discount_price": ["The discount price must not be greater than the retail price."]}}` | `discount_price` exceeds `retail_price` |
 | `422` | `{"message": "The slug has already been taken.", "errors": {"slug": ["The slug has already been taken."]}}` | Derived or explicit slug already exists |
 | `422` | `{"message": "The product supplier must exist and be active before publishing. (and 1 more error)", "errors": {"supplier_id": ["The product supplier must exist and be active before publishing."], "retail_price": ["A retail price greater than zero is required before publishing a product."]}}` | `status = PUBLISHED` fails the publish rules |
@@ -1894,7 +2060,7 @@ Admin (any authenticated admin; no `super_admin` restriction).
 ```
 
 - `status` is required and must be one of `DRAFT`, `PUBLISHED`, `HIDDEN`, `OUT_OF_STOCK`.
-- A transition to `PUBLISHED` applies the publish rules: the product's supplier must be `ACTIVE`, its category must be `ACTIVE`, it must have a photo, and its retail price must be > 0. Any failing condition returns `422` keyed by `supplier_id`, `category_id`, `photo` and/or `retail_price`, and the status is not changed.
+- A transition to `PUBLISHED` applies the publish rules: the product's supplier must be `ACTIVE`, its category must be `ACTIVE`, and its retail price must be > 0. Any failing condition returns `422` keyed by `supplier_id`, `category_id` and/or `retail_price`, and the status is not changed. Photos are optional.
 - Submitting the product's current status is an idempotent no-op: `200 OK` is returned and no audit row is written.
 - A successful change writes a `product.status_updated` audit row with `old_data = {status}` and `new_data = {status}`.
 
@@ -1996,7 +2162,7 @@ Admin (any authenticated admin; no `super_admin` restriction).
 | `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Token without the `admin` ability |
 | `404` | `{"message": "No query results for model [App\\Models\\Product] 999"}` | Unknown product id |
 | `422` | `{"message": "The selected status is invalid.", "errors": {"status": ["The selected status is invalid."]}}` | Unknown product status |
-| `422` | `{"message": "The product supplier must exist and be active before publishing.", "errors": {"supplier_id": ["The product supplier must exist and be active before publishing."]}}` | Publish transition fails (same shape for `category_id`, `photo`, `retail_price`) |
+| `422` | `{"message": "The product supplier must exist and be active before publishing.", "errors": {"supplier_id": ["The product supplier must exist and be active before publishing."]}}` | Publish transition fails (same shape for `category_id`, `retail_price`) |
 
 ---
 
@@ -3294,6 +3460,64 @@ Notes:
 
 ---
 
+## POST /api/v1/customer/quotation-requests/import/matches
+
+### Task
+
+Task 18 — Excel / CSV Request Imports.
+
+### Method / Path
+
+`POST /api/v1/customer/quotation-requests/import/matches`
+
+### Authentication
+
+Required. Customer token.
+
+### Request
+
+`rows` is required, an array of 1–500 parsed file rows. `product_name` and
+`sku` are nullable; SKU is optional because customers may not know it.
+
+```json
+{
+  "rows": [
+    { "row_number": 2, "product_name": "Steel bar 12mm", "sku": null },
+    { "row_number": 3, "product_name": "Cement", "sku": "CEM-001" }
+  ]
+}
+```
+
+### Success response
+
+`200 OK`
+
+Each result has `match_status` (`matched`, `possible`, `ambiguous` or
+`unmatched`), an optional exact `matched_product`, and up to three
+`suggested_products`. This endpoint does not create a request or import.
+
+```json
+{
+  "success": true,
+  "data": {
+    "matches": [
+      {
+        "row_number": 2,
+        "match_status": "possible",
+        "matched_product_id": null,
+        "matched_product_name": null,
+        "matched_product": null,
+        "suggested_products": [
+          { "id": 5, "name": "Steel bar 12 mm", "sku": "STL-12", "unit": "pcs" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+---
+
 ## POST /api/v1/customer/quotation-requests
 
 ### Task
@@ -3345,8 +3569,26 @@ Customer. The owner is always the authenticated customer; a body-supplied `custo
 | `landmark` | nullable, string, max 255 |
 | `required_delivery_date` | nullable, date, today or later |
 | `customer_note` | nullable, string, max 2000 |
+| `import` | nullable, array; reference data from the customer Excel/CSV page |
+| `import.file_name` | required with `import`, string, max 255 |
+| `import.file_type` | required with `import`, `xlsx` or `csv` |
+| `import.rows` | required with `import`, array, 1�?"500 rows |
+| `import.rows.*.row_number` | required, integer, min 1 |
+| `import.rows.*.product_name` | nullable, string, max 255 |
+| `import.rows.*.sku` | nullable, string, max 100; optional exact-match hint |
+| `import.rows.*.quantity` | nullable, integer; the server re-validates and marks invalid rows `skipped` |
+| `import.rows.*.unit` | nullable, string, max 50 |
 
 Each line is either a catalog product (`product_id`) or a free-text manual line (`product_id = null` plus `product_name`). The same product may appear once per variant; an exact `product_id + variant_id` pair may not repeat. Per-item failures are keyed as `items.{index}.product_id`, `items.{index}.product_name`, `items.{index}.variant_id` or `items.{index}.quantity`.
+
+When `import` is present the request stores `intake_channel = excel`, the source file name, the parsed row count and `unmatched_item_count`. Catalog products/variants and manual lines from the customer's order list may be included alongside the file rows; they are submitted as normal `items` separately from the file. The file itself is parsed in the browser and never uploaded. Import rows are reference data; `quotation_items` remains the request source of truth.
+
+The server also stores advisory catalog matches for each import row:
+`match_status` is `matched`, `possible`, `ambiguous` or `unmatched`; exact
+matches store `matched_product_id` / `matched_product_name`; possible and
+ambiguous rows store `suggested_products`. These suggestions never change the
+request item: it remains a manual line until an Admin adds a catalog line in
+the quotation version builder.
 
 ```json
 {
@@ -4023,9 +4265,11 @@ Optional query parameters:
 | Parameter | Rules | Description |
 | --- | --- | --- |
 | `status` | one of the request statuses | Exact status filter |
+| `intake` | `cart`, `manual`, `excel` or `admin` | Exact intake-channel filter; `excel` powers the Excel uploads page |
+| `needs_review` | boolean | Only requests with `unmatched_item_count > 0` (Excel catalog review) |
 | `assigned_admin_id` | existing Admin id | Requests assigned to that Admin |
 | `unassigned` | boolean (`1`, `0`, `true`, `false`) | Only unassigned requests |
-| `search` | string, max 100 | Matches number, customer, company, phone, email |
+| `search` | string, max 100 | Matches number, customer, company, phone, email or source file name |
 | `per_page` | integer, 1–100, default 15 | Page size |
 | `page` | integer | Page number |
 
@@ -4049,6 +4293,10 @@ Optional query parameters:
         "city": "Yangon",
         "township": "Hlaing",
         "status": "NEW",
+        "intake_channel": "excel",
+        "source_file_name": "requirements.xlsx",
+        "import_row_count": 5,
+        "unmatched_item_count": 2,
         "item_count": 2,
         "assigned_admin": null,
         "required_delivery_date": "2026-10-28",
@@ -4191,6 +4439,120 @@ Notes:
 | `401` | `{"message": "Unauthenticated."}` | Missing/invalid/revoked token |
 | `403` | `{"success": false, "message": "Forbidden. Admin access required."}` | Non-admin token |
 | `404` | `{"message": "No query results for model [App\\Models\\QuotationRequest] 31"}` | Unknown request id |
+
+---
+
+## GET /api/v1/admin/quotation-requests/{quotationRequest}/import
+
+### Task
+
+Task 18 — Excel / CSV Request Imports.
+
+### Method / Path
+
+`GET /api/v1/admin/quotation-requests/{quotationRequest}/import`
+
+### Authentication
+
+Required. Admin token.
+
+### Success response
+
+`200 OK`
+
+Returns the import summary and every parsed row, including skipped rows. When
+the row data has been deleted, `import` is `null` and
+`import_data_deleted` is `true`; the request's retained file name and row
+count are still returned.
+
+```json
+{
+  "success": true,
+  "data": {
+    "import": {
+      "id": 8,
+      "quotation_request_id": 31,
+      "file_name": "requirements.xlsx",
+      "file_type": "xlsx",
+      "parsed_row_count": 12,
+      "accepted_row_count": 10,
+      "skipped_row_count": 2,
+      "created_at": "2026-12-06T10:00:00+00:00",
+      "rows": [
+        {
+          "id": 41,
+          "row_number": 2,
+          "product_name": "Cement",
+          "sku": "CEM-001",
+          "quantity": 50,
+          "unit": "bag",
+          "status": "accepted",
+          "match_status": "matched",
+          "matched_product_id": 5,
+          "matched_product_name": "Cement",
+          "suggested_products": [],
+          "error_message": null
+        }
+      ]
+    },
+    "import_data_deleted": false,
+    "file_name": "requirements.xlsx",
+    "import_row_count": 12
+  }
+}
+```
+
+Each row includes the optional customer SKU and catalog-match reference fields.
+`matched` rows have a `matched_product`; `possible` and `ambiguous` rows carry
+`suggested_products`; all rows remain manual request items until an Admin adds
+a catalog line in the version builder.
+
+`404` is returned when the request did not come from an Excel/CSV upload.
+
+---
+
+## DELETE /api/v1/admin/quotation-requests/{quotationRequest}/import
+
+### Task
+
+Task 18 — Excel / CSV Request Imports.
+
+### Method / Path
+
+`DELETE /api/v1/admin/quotation-requests/{quotationRequest}/import`
+
+### Authentication
+
+Required. `super_admin` only.
+
+### Rules
+
+- The request status must be `ACCEPTED`.
+- The import record and all of its rows are hard-deleted.
+- The request keeps `intake_channel = excel`, `source_file_name` and
+  `import_row_count`.
+- The deletion is written to the audit log as
+  `quotation_request.import_deleted`.
+
+### Success response
+
+`200 OK`
+
+```json
+{
+  "success": true,
+  "data": null,
+  "message": "Excel/CSV import data deleted."
+}
+```
+
+### Error responses
+
+| Status | Cause |
+| --- | --- |
+| `403` | The admin is not a super admin |
+| `404` | The import data was already deleted |
+| `409` | The request has not reached `ACCEPTED` |
 
 ---
 
@@ -5342,8 +5704,8 @@ Required. Admin token.
 ### Behaviour
 
 - `PREPARING` starts delivery preparation when the order is `ORDER_CONFIRMED` or already `PREPARING`.
-- `READY_TO_SHIP` accepts `PREPARING` and `DELIVERY_FAILED` (re-delivery) orders and keeps the delivery at `PREPARING`.
-- `OUT_FOR_DELIVERY` requires `READY_TO_SHIP`, sets `shipped_at` when empty, and moves the payment to `CASH_COLLECTION_PENDING`.
+- `READY_TO_SHIP` accepts `PREPARING` and `DELIVERY_FAILED` (re-delivery) orders, keeps the delivery at `PREPARING`, and emails the customer that the order is ready to ship.
+- `OUT_FOR_DELIVERY` requires `READY_TO_SHIP`, sets `shipped_at` when empty, moves the payment to `CASH_COLLECTION_PENDING`, and emails the customer that the order is on its way.
 - `DELIVERED` requires both order and delivery `OUT_FOR_DELIVERY`, sets `delivered_at` and `received_by`, and keeps the cash pending.
 - `DELIVERY_FAILED` requires an in-transit order and keeps the payment pending for a retry.
 - `RETURNED` accepts `OUT_FOR_DELIVERY`, `DELIVERY_FAILED` or `DELIVERED`; any uncollected payment becomes `PAYMENT_FAILED`.
@@ -6115,7 +6477,7 @@ Required. Admin token.
 | `page` | integer | No | Default `1`, minimum `1` |
 | `per_page` | integer | No | Default `20`, `1`–`100` |
 | `status` | string | No | `SENT` or `FAILED` |
-| `email_type` | string | No | One of `QUOTATION_SENT`, `ORDER_CONFIRMED`, `ORDER_OUT_FOR_DELIVERY`, `PAYMENT_CONFIRMED`, `ORDER_CANCELLED` |
+| `email_type` | string | No | One of `QUOTATION_SENT`, `ORDER_CONFIRMED`, `ORDER_READY_TO_SHIP`, `ORDER_OUT_FOR_DELIVERY`, `PAYMENT_CONFIRMED`, `ORDER_CANCELLED` |
 | `search` | string | No | Case-insensitive match on recipient email or subject, max `100` characters |
 
 ### Behaviour
@@ -6155,6 +6517,7 @@ Lists every synchronous email attempt newest first with its stored status and er
     "email_types": [
       "QUOTATION_SENT",
       "ORDER_CONFIRMED",
+      "ORDER_READY_TO_SHIP",
       "ORDER_OUT_FOR_DELIVERY",
       "PAYMENT_CONFIRMED",
       "ORDER_CANCELLED"
@@ -6774,3 +7137,116 @@ Hard delete. An `admin.deleted` audit row is written with the previous values.
 | `409` | `{"success": false, "message": "The last active super admin cannot be deleted or demoted. Promote another super admin first."}` | Last active super admin |
 | `409` | `{"success": false, "message": "Admin user cannot be deleted because quotation requests are assigned to them. Reassign them first."}` | `quotation_requests.assigned_admin_id` points at the account |
 | `409` | `{"success": false, "message": "Admin user cannot be deleted because their account is referenced by existing records. Set the status to inactive instead."}` | Any other foreign key (audit logs, created records, …) |
+
+---
+
+# AI Support Chat (Task 17)
+
+Storefront support assistant. Public endpoints use an opaque `X-Support-Token`
+header and accept an optional `Authorization: Bearer <customer token>`. The
+visitor token is bound to one identity (guest or one customer); the API returns
+a new `session_token` when the identity changes.
+
+Responses use the standard `{ "success": true, "data": ... }` envelope.
+Validation errors use Laravel's `422` shape.
+
+## Public endpoints
+
+| Method | Path | Auth |
+| --- | --- | --- |
+| GET | `/api/v1/support/config` | none |
+| POST | `/api/v1/support/session` | optional bearer |
+| POST | `/api/v1/support/messages` | `X-Support-Token` + optional bearer |
+| GET | `/api/v1/support/messages` | `X-Support-Token` + optional bearer |
+| POST | `/api/v1/support/conversations/new` | `X-Support-Token` + optional bearer |
+
+### GET /api/v1/support/config
+
+```json
+{ "success": true, "data": { "enabled": false, "disabled_reason": "disabled" } }
+```
+
+`disabled_reason` is one of `disabled`, `budget`, `daily_limit` or `null`.
+Channels are rendered by the SPA from `contactDetails.ts`.
+
+### POST /api/v1/support/session
+
+Request: `{ "locale": "en" }` (optional, `en` or `my`).
+
+```json
+{ "success": true, "data": { "session_token": "<64 hex>", "rotated": false } }
+```
+
+`session_token` is non-null only when a new token was issued or the identity
+changed. Store it in `localStorage` and send it as `X-Support-Token`.
+
+### POST /api/v1/support/messages
+
+Request: `{ "message": "Do you have A4 paper?", "client_message_id": "optional", "locale": "en" }`.
+
+Optional page context (allow-listed keys only): `{ "page": { "key": "product_detail", "entity_id": 12 } }`.
+`key` is one of `home`, `contact`, `product_list`, `product_detail`, `category_list`,
+`cart`, `login`, `register`, `dashboard`, `profile`, `notifications`,
+`quotation_list`, `quotation_form`, `quotation_form_excel`, `quotation_detail`,
+`order_list`, `order_detail`. Only `product_detail` sends `entity_id`. The raw
+URL is never forwarded; an unknown key returns `422`.
+
+Success (`200`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "conversation_id": "uuid",
+    "outcome": "answer",
+    "answer": "Yes. ...",
+    "products": [{ "id": 12, "name": "A4 copy paper", "url": "/products/12" }],
+    "handoff": null,
+    "remaining_messages": 27,
+    "session_token": null
+  }
+}
+```
+
+`outcome` is `answer`, `answer_with_caveat`, `handoff` or `refuse`.
+`handoff.reason` is `needs_human`, `repeated_failures`, `guest` or
+`provider_error`. `remaining_messages` is the daily allowance left for the
+whole support chat; the super admin sets it in Admin > Settings.
+
+### GET /api/v1/support/messages
+
+Returns `{ "messages": [{ "id", "role", "content", "created_at" }], "conversation_id": "uuid", "remaining_messages": 27, "session_token": null }`
+for the visitor's latest open conversation. Product chips are not stored in
+the history payload; they return with the next assistant reply.
+
+### POST /api/v1/support/conversations/new
+
+Closes the current conversation: `{ "closed": true, "session_token": null }`.
+
+### Error responses
+
+| Status | Message | Cause |
+| --- | --- | --- |
+| `401` | `invalid_session` | Missing or unknown `X-Support-Token` |
+| `404` | `not_found` | Conversation not owned by the visitor |
+| `422` | Validation error | Empty or oversized message |
+| `429` | `rate_limited` | More than 20 requests/hour for this IP + token |
+| `429` | `limit_reached` | `errors.reason.0` is `disabled`, `budget` or `daily_limit` |
+| `500` | `server_error` | Unexpected failure |
+
+A provider timeout or 5xx is returned as `200` with
+`outcome = "handoff"` and `handoff.reason = "provider_error"`, so the widget can
+show the human channels without losing the draft.
+
+## Admin endpoints
+
+All require `auth:sanctum` + `admin`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/admin/support/conversations` | Paginated list (`customer_id`, `date_from`, `date_to`, `per_page`) |
+| GET | `/api/v1/admin/support/conversations/{id}` | Transcript and conversation metadata |
+| DELETE | `/api/v1/admin/support/conversations/{id}` | Hard delete sidecar, SDK conversation and messages; audit `support.conversation.deleted` |
+| GET | `/api/v1/admin/support/usage` | `{ today, month, budget_micro_usd, daily_limit, remaining_today }` |
+
+`budget_micro_usd` and `cost_micro_usd` are USD multiplied by 1,000,000.

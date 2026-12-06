@@ -32,6 +32,7 @@ import { useAuth } from '../../../lib/auth-context';
 import { useI18n } from '../../../lib/i18n-context';
 import AdminManualItemSupplierList from '../components/AdminManualItemSupplierList';
 import AdminRequestItemsEditor from '../components/AdminRequestItemsEditor';
+import QuotationRequestImportPanel from '../components/QuotationRequestImportPanel';
 import SupplierCommunicationPanel from '../components/SupplierCommunicationPanel';
 import BulkSupplierCommunicationDialog from '../components/BulkSupplierCommunicationDialog';
 import { QuotationRequestGuide } from '../components/QuotationRequestGuide';
@@ -310,6 +311,16 @@ export default function QuotationRequestDetailPage() {
                 <span className="inline-flex items-center rounded-full bg-paper px-2.5 py-1 text-[11px] font-medium text-muted ring-1 ring-inset ring-rule">
                   {request.source === 'admin' ? 'Compiled by admin' : 'Submitted by customer'}
                 </span>
+                {request.intake_channel === 'excel' ? (
+                  <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-800 ring-1 ring-inset ring-sky-200">
+                    {t('excelUploadSourceBadge')}
+                  </span>
+                ) : null}
+                {request.import_data_deleted ? (
+                  <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                    {t('excelUploadDataDeleted')}
+                  </span>
+                ) : null}
               </div>
               <h1 className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-ink sm:text-[28px]">
                 {request.quotation_number}
@@ -372,6 +383,12 @@ export default function QuotationRequestDetailPage() {
 
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {actionError ? <Alert tone="error">{actionError}</Alert> : null}
+
+      <QuotationRequestImportPanel
+        request={request}
+        onChanged={refresh}
+        onError={setActionError}
+      />
 
       {request.status === 'CHANGE_REQUESTED' ? (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning-soft p-4">

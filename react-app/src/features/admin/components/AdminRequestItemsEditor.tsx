@@ -9,12 +9,12 @@ import { useEffect, useState } from 'react';
 import { FiList } from 'react-icons/fi';
 import {
   Alert,
-  FALLBACK_THUMB,
   inputClass,
   primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { formatMMK } from '../../../lib/money';
 import { listProducts, type Product } from '../api/productsApi';
 import { listSuppliers, type Supplier } from '../api/suppliersApi';
@@ -281,9 +281,11 @@ export default function AdminRequestItemsEditor({ request, onChanged, onError }:
                         onClick={() => void addCatalog(product)}
                         className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50"
                       >
-                        <img
-                          src={product.photo_url ?? FALLBACK_THUMB}
-                          alt=""
+                        <ProductThumb
+                          src={product.photo_url}
+                          name={product.name_en || product.name_mm}
+                          alt={product.name_en || product.name_mm}
+                          initialClassName="text-sm"
                           className="h-8 w-8 rounded border border-rule object-cover"
                         />
                         <span className="min-w-0 flex-1">
@@ -389,9 +391,11 @@ export default function AdminRequestItemsEditor({ request, onChanged, onError }:
             <li key={item.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <img
-                    src={item.photo_url ?? FALLBACK_THUMB}
-                    alt=""
+                  <ProductThumb
+                    src={item.photo_url}
+                    name={item.product_name_snapshot}
+                    alt={item.product_name_snapshot}
+                    initialClassName="text-lg"
                     className="h-11 w-11 flex-none rounded border border-rule object-cover"
                   />
                   <div className="min-w-0">

@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\SupportVisitor;
 use App\Services\Setting\SettingService;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -48,5 +50,34 @@ class AppServiceProvider extends ServiceProvider
         // clients that keep calling the endpoint after logout or on many tabs.
         RateLimiter::for('notifications', fn (Request $request): Limit => Limit::perMinute(120)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? 'guest').'|'.$request->ip()));
+
+        // AI support: cap per visitor token + IP so a single browser cannot
+        // burn the monthly budget. The monthly cost stop is enforced separately.
+        RateLimiter::for('ai-support', function (Request $request): Limit {
+            $token = (string) $request->header('X-Support-Token', '');
+            $identity = $token !== '' ? SupportVisitor::hashToken($token) : 'guest';
+
+            return Limit::perHour(max(1, (int) config('ai_support.hourly_ip_limit', 20)))
+                ->by($identity.'|'.$request->ip());
+        });
+
+        // Session creation and history reads are cheap and must keep working
+        // for a shared campus/office IP; only paid model calls use the tight
+        // `ai-support` limit above.
+        RateLimiter::for('support-session', fn (Request $request): Limit => Limit::perHour(60)
+            ->by($request->ip()));
+
+        RateLimiter::for('support-read', function (Request $request): Limit {
+            $token = (string) $request->header('X-Support-Token', '');
+
+            return Limit::perMinute(120)
+                ->by(($token !== '' ? SupportVisitor::hashToken($token) : 'guest').'|'.$request->ip());
+        });
+
+        // The SDK stores the participant class name in `participant_type`.
+        // Keep the alias stable so a class rename cannot orphan conversations.
+        Relation::morphMap([
+            'support_visitor' => SupportVisitor::class,
+        ]);
     }
 }

@@ -787,3 +787,124 @@
     animation: none;
   }
 }
+
+/* AI support robot: a small, friendly face with a blink, a pulsing antenna
+ * and a gentle float. Motion is decorative and stops for reduced motion. */
+.support-robot {
+  transform-origin: center;
+  animation: support-float 3.8s ease-in-out infinite;
+}
+
+.support-robot-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: support-blink 5s infinite;
+}
+
+.support-robot-antenna {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: support-antenna 2.6s ease-in-out infinite;
+}
+
+.support-robot-halo {
+  animation: support-halo 3.8s ease-in-out infinite;
+}
+
+@keyframes support-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.2px);
+  }
+}
+
+@keyframes support-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes support-antenna {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes support-halo {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support-robot,
+  .support-robot-eye,
+  .support-robot-antenna,
+  .support-robot-halo {
+    animation: none;
+  }
+}
+
+/* A short cyan trace that travels around the assistant launcher border.
+ * Decorative only, so reduced-motion users keep the plain light border. */
+.support-border-trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.support-border-trace rect {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+  stroke-dashoffset: 0;
+}
+
+@media (max-width: 639px) {
+  .support-border-trace rect {
+    rx: 28px;
+    ry: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .support-border-trace rect {
+    animation: support-border-trace 5s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support-border-trace {
+    display: none;
+  }
+}
+
+@keyframes support-border-trace {
+  to {
+    stroke-dashoffset: -100;
+  }
+}

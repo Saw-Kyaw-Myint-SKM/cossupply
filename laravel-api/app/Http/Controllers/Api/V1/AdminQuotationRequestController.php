@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\IntakeChannel;
 use App\Enums\QuotationRequestStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\AssignQuotationRequestRequest;
@@ -15,6 +16,7 @@ use App\Http\Requests\Api\V1\UpdateQuotationRequestItemRequest;
 use App\Http\Requests\Api\V1\UpdateQuotationRequestStatusRequest;
 use App\Http\Resources\AdminQuotationRequestResource;
 use App\Http\Resources\QuotationItemResource;
+use App\Http\Resources\QuotationRequestImportResource;
 use App\Http\Resources\QuotationVersionResource;
 use App\Http\Resources\SupplierCommunicationResource;
 use App\Http\Traits\PaginationMeta;
@@ -22,12 +24,14 @@ use App\Models\Admin;
 use App\Models\Customer;
 use App\Models\QuotationItem;
 use App\Models\QuotationRequest;
+use App\Services\Audit\AuditLogService;
 use App\Services\Quotation\AdminQuotationRequestItemService;
 use App\Services\Quotation\QuotationRequestService;
 use App\Services\Quotation\QuotationWorkflowService;
 use App\Services\Setting\SettingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AdminQuotationRequestController extends Controller
@@ -39,6 +43,7 @@ class AdminQuotationRequestController extends Controller
         private readonly QuotationRequestService $quotationRequests,
         private readonly AdminQuotationRequestItemService $items,
         private readonly SettingService $settings,
+        private readonly AuditLogService $auditLogs,
     ) {}
 
     /**
@@ -48,6 +53,8 @@ class AdminQuotationRequestController extends Controller
     {
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(QuotationRequestStatus::values())],
+            'intake' => ['nullable', Rule::in(IntakeChannel::values())],
+            'needs_review' => ['nullable', 'boolean'],
             'assigned_admin_id' => ['nullable', 'integer', 'exists:admins,id'],
             'unassigned' => ['nullable', 'boolean'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -55,12 +62,20 @@ class AdminQuotationRequestController extends Controller
         ]);
 
         $query = QuotationRequest::query()
-            ->with('assignedAdmin')
+            ->with(['assignedAdmin', 'import'])
             ->withCount('items')
             ->orderByDesc('id');
 
         if (isset($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        if (isset($filters['intake'])) {
+            $query->where('intake_channel', $filters['intake']);
+        }
+
+        if (filter_var($filters['needs_review'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $query->where('unmatched_item_count', '>', 0);
         }
 
         if (isset($filters['assigned_admin_id'])) {
@@ -79,7 +94,8 @@ class AdminQuotationRequestController extends Controller
                     ->orWhere('customer_name', 'like', "%{$search}%")
                     ->orWhere('company_name', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('source_file_name', 'like', "%{$search}%");
             });
         }
 
@@ -108,6 +124,71 @@ class AdminQuotationRequestController extends Controller
             'default_delivery_fee' => (int) $this->settings->get('default_delivery_fee', 0),
             'admins' => $this->assignableAdmins(),
         ]);
+    }
+
+    /**
+     * Lazy-loaded reference rows from a customer's Excel/CSV upload.
+     */
+    public function showImport(QuotationRequest $quotationRequest): JsonResponse
+    {
+        if (! $quotationRequest->isExcelImport()) {
+            return $this->notFoundResponse('This request did not come from an Excel/CSV upload.');
+        }
+
+        $import = $quotationRequest->import()->with('rows')->first();
+
+        return $this->successResponse([
+            'import' => $import !== null
+                ? new QuotationRequestImportResource($import)
+                : null,
+            'import_data_deleted' => $import === null,
+            'file_name' => $quotationRequest->source_file_name,
+            'import_row_count' => $quotationRequest->import_row_count,
+        ]);
+    }
+
+    /**
+     * Hard-delete the reference row data after the request is accepted.
+     *
+     * The request keeps its intake marker, source file name and row count so
+     * it remains visible on the Excel uploads page.
+     */
+    public function destroyImport(Request $request, QuotationRequest $quotationRequest): JsonResponse
+    {
+        if ($quotationRequest->status->value !== 'ACCEPTED') {
+            return $this->errorResponse(
+                'Excel/CSV import data can only be deleted after the request is accepted.',
+                409,
+            );
+        }
+
+        $import = $quotationRequest->import()->first();
+
+        if ($import === null) {
+            return $this->notFoundResponse('The import data has already been deleted.');
+        }
+
+        DB::transaction(function () use ($request, $quotationRequest, $import): void {
+            $this->auditLogs->log(
+                $request->user(),
+                'quotation_request.import_deleted',
+                'quotation_request',
+                (string) $quotationRequest->id,
+                [
+                    'file_name' => $import->file_name,
+                    'file_type' => $import->file_type,
+                    'parsed_row_count' => $import->parsed_row_count,
+                    'accepted_row_count' => $import->accepted_row_count,
+                    'skipped_row_count' => $import->skipped_row_count,
+                ],
+                [],
+                $request->ip(),
+            );
+
+            $import->delete();
+        });
+
+        return $this->successResponse(null, 'Excel/CSV import data deleted.');
     }
 
     /**
@@ -335,6 +416,7 @@ class AdminQuotationRequestController extends Controller
         $quotationRequest->load([
             'assignedAdmin',
             'createdByAdmin',
+            'import',
             'items.product',
             'items.supplier',
             'communications' => fn ($query) => $query->with('admin')->orderByDesc('contacted_at')->orderByDesc('id'),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { FiSearch } from 'react-icons/fi';
 import { useI18n } from '../../../lib/i18n-context';
 import { listSuppliers, type Supplier, type SupplierStatus } from '../api/suppliersApi';
 import type { PaginationMeta } from '../api/catalogApiUtils';
@@ -20,6 +21,14 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { TableActions } from '../../../components/ui/TableActions';
 import { MobileRecordCard, MobileRecordList } from '../../../components/admin-ui/MobileRecordList';
+import {
+  AdminFilterBackdrop,
+  AdminFilterButton,
+  AdminFilterSheetFooter,
+  AdminFilterSheetHandle,
+  adminFilterSheetClass,
+  useAdminFilterSheet,
+} from '../../../components/admin-ui/AdminFilterDialog';
 
 const PER_PAGE = 15;
 
@@ -55,6 +64,9 @@ export default function SupplierListPage() {
   const [status, setStatus] = useState<StatusFilter>('');
   const [sort, setSort] = useState<SortOption>('shop_name:asc');
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useAdminFilterSheet(filtersOpen, () => setFiltersOpen(false));
 
   useEffect(() => {
     let cancelled = false;
@@ -167,7 +179,40 @@ export default function SupplierListPage() {
     <div className="space-y-6">
       {header}
 
-      <section className="rounded-lg bg-white p-4 shadow sm:p-6">
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          role="search"
+          aria-label={t('search')}
+        >
+          <input
+            id="supplier-search-mobile"
+            type="search"
+            aria-label={t('search')}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder={t('supplierSearchPlaceholder')}
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm placeholder:text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <button
+            type="submit"
+            aria-label={t('search')}
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-primary text-white shadow-sm hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <FiSearch aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </form>
+        <AdminFilterButton
+          activeCount={[search, status].filter(Boolean).length}
+          onClick={() => setFiltersOpen(true)}
+        />
+      </div>
+
+      <AdminFilterBackdrop open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+
+      <section className={adminFilterSheetClass(filtersOpen, 'rounded-lg bg-white p-4 shadow sm:p-6')}>
+        <AdminFilterSheetHandle />
         <form
           onSubmit={handleSearchSubmit}
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
@@ -232,6 +277,11 @@ export default function SupplierListPage() {
             </select>
           </div>
         </form>
+        <AdminFilterSheetFooter
+          onClose={() => setFiltersOpen(false)}
+          onClear={clearFilters}
+          activeCount={[search, status].filter(Boolean).length}
+        />
       </section>
 
       <section

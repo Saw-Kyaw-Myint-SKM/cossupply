@@ -250,55 +250,94 @@ export function previewTotals(state: VersionFormState): TotalsPreview {
  * First local problem that should block a save. Server validation remains
  * authoritative, but this catches the common "empty price" case early.
  */
-export function localVersionError(state: VersionFormState): string | null {
+/**
+ * Field-keyed local validation messages, matching the server's
+ * `items.{index}.{field}` shape. Used to paint the same error border before a
+ * round-trip and to focus the first invalid control.
+ *
+ * @return Record<string, string[]>
+ */
+export function localVersionErrors(state: VersionFormState): Record<string, string[]> {
+  const errors: Record<string, string[]> = {};
+
   if (state.items.length === 0) {
-    return 'Keep at least one item in the quotation.';
+    errors.items = ['Keep at least one item in the quotation.'];
+    return errors;
   }
 
-  for (const item of state.items) {
+  state.items.forEach((item, index) => {
+    const prefix = `items.${index}`;
+
     if (item.product_id === null && item.product_name.trim() === '') {
-      return 'Enter a product name for every manual line.';
+      errors[`${prefix}.product_name`] = ['Enter a product name for every manual line.'];
     }
+
     if (parseWhole(item.quantity) < 1) {
-      return `Enter a quantity of at least 1 for ${item.product_name || 'the manual line'}.`;
+      errors[`${prefix}.quantity`] = [
+        `Enter a quantity of at least 1 for ${item.product_name || 'the manual line'}.`,
+      ];
     }
+
     if (item.unit_price.trim() === '') {
-      return `Enter a confirmed unit price for ${item.product_name}.`;
+      errors[`${prefix}.unit_price`] = [
+        `Enter a confirmed unit price for ${item.product_name}.`,
+      ];
+    } else if (parseWhole(item.unit_price) < 0) {
+      errors[`${prefix}.unit_price`] = [
+        `The unit price for ${item.product_name} cannot be negative.`,
+      ];
     }
-    if (parseWhole(item.unit_price) < 0) {
-      return `The unit price for ${item.product_name} cannot be negative.`;
-    }
+
     if (parseWhole(item.discount) < 0) {
-      return `The discount for ${item.product_name} cannot be negative.`;
+      errors[`${prefix}.discount`] = [
+        `The discount for ${item.product_name} cannot be negative.`,
+      ];
+    } else if (
+      parseWhole(item.discount) >
+      parseWhole(item.quantity) * parseWhole(item.unit_price)
+    ) {
+      errors[`${prefix}.discount`] = [
+        `The discount for ${item.product_name} cannot exceed the line value.`,
+      ];
     }
-    if (parseWhole(item.discount) > parseWhole(item.quantity) * parseWhole(item.unit_price)) {
-      return `The discount for ${item.product_name} cannot exceed the line value.`;
-    }
+
     if (item.delivery_date.trim() !== '' && item.delivery_date < todayISODate()) {
-      return `The delivery date for ${item.product_name} cannot be in the past.`;
+      errors[`${prefix}.delivery_date`] = [
+        `The delivery date for ${item.product_name} cannot be in the past.`,
+      ];
     }
-  }
+  });
 
   if (parseWhole(state.discount) > previewTotals(state).subtotal) {
-    return 'The quotation discount cannot exceed the subtotal.';
+    errors.discount = ['The quotation discount cannot exceed the subtotal.'];
   }
 
   if (state.service_fee_percentage.trim() === '') {
-    return 'Enter a service fee percentage (use 0 for no service fee).';
-  }
+    errors.service_fee_percentage = [
+      'Enter a service fee percentage (use 0 for no service fee).',
+    ];
+  } else {
+    const percentage = parseWhole(state.service_fee_percentage);
 
-  const percentage = parseWhole(state.service_fee_percentage);
-  if (percentage < 0 || percentage > 100) {
-    return 'The service fee percentage must be between 0 and 100.';
+    if (percentage < 0 || percentage > 100) {
+      errors.service_fee_percentage = [
+        'The service fee percentage must be between 0 and 100.',
+      ];
+    }
   }
 
   if (state.valid_until.trim() === '') {
-    return 'Choose a validity date.';
+    errors.valid_until = ['Choose a validity date.'];
+  } else if (state.valid_until < todayISODate()) {
+    errors.valid_until = ['The validity date cannot be in the past.'];
   }
 
-  if (state.valid_until < todayISODate()) {
-    return 'The validity date cannot be in the past.';
-  }
+  return errors;
+}
 
-  return null;
+export function localVersionError(state: VersionFormState): string | null {
+  const errors = localVersionErrors(state);
+  const first = Object.values(errors)[0];
+
+  return first?.[0] ?? null;
 }

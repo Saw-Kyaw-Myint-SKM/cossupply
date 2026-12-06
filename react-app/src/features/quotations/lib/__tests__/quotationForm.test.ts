@@ -461,6 +461,86 @@ describe('buildQuotationRequestPayload — manual items', () => {
   });
 });
 
+describe('buildQuotationRequestPayload - Excel import metadata', () => {
+  it('adds the import reference rows without changing the request items', () => {
+    const built = buildQuotationRequestPayload({
+      ...baseArgs(),
+      items: [],
+      manualItems: [
+        { key: 'm1', product_name: 'Cement', quantity: '10', unit: 'bag' },
+      ],
+      importMeta: {
+        file_name: 'requirements.xlsx',
+        file_type: 'xlsx',
+        rows: [
+          {
+            row_number: 2,
+            product_name: 'Cement',
+            quantity: 10,
+            unit: 'bag',
+          },
+          {
+            row_number: 3,
+            product_name: null,
+            quantity: null,
+            unit: null,
+          },
+        ],
+      },
+    });
+
+    expect(built.ok).toBe(true);
+    expect(built.payload?.items).toEqual([
+      { product_name: 'Cement', quantity: 10, unit: 'bag' },
+    ]);
+    expect(built.payload?.import?.file_name).toBe('requirements.xlsx');
+    expect(built.payload?.import?.rows).toHaveLength(2);
+  });
+
+  it('keeps order-list catalog items separate from the Excel rows', () => {
+    const built = buildQuotationRequestPayload({
+      ...baseArgs(),
+      items: [line()],
+      manualItems: [
+        { key: 'm1', product_name: 'Cement', quantity: '10', unit: 'bag' },
+      ],
+      importMeta: {
+        file_name: 'requirements.xlsx',
+        file_type: 'xlsx',
+        rows: [
+          {
+            row_number: 2,
+            product_name: 'Cement',
+            quantity: 10,
+            unit: 'bag',
+          },
+        ],
+      },
+    });
+
+    expect(built.ok).toBe(true);
+    expect(built.payload?.items).toEqual([
+      { product_id: 1, quantity: 2 },
+      { product_name: 'Cement', quantity: 10, unit: 'bag' },
+    ]);
+    expect(built.payload?.import?.file_name).toBe('requirements.xlsx');
+  });
+
+  it('keys Excel row errors after the order-list items', () => {
+    const built = buildQuotationRequestPayload({
+      ...baseArgs(),
+      items: [line()],
+      manualItems: [{ key: 'm1', product_name: '', quantity: '1', unit: '' }],
+    });
+
+    expect(built.ok).toBe(false);
+    expect(built.itemErrors).toContainEqual({
+      key: 'items.1.product_name',
+      message: 'manualItemNameRequired',
+    });
+  });
+});
+
 describe('splitServerErrors', () => {
   it('routes item keys to the banner and the rest to form fields', () => {
     const split = splitServerErrors({

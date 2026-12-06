@@ -106,6 +106,10 @@ class OrderDeliveryService
         $currentStatus = $updated->order_status->value;
 
         if ($currentStatus !== $result['from']) {
+            if ($currentStatus === OrderStatus::READY_TO_SHIP->value) {
+                $this->emails->sendOrderReadyToShip($updated);
+            }
+
             if ($currentStatus === OrderStatus::OUT_FOR_DELIVERY->value) {
                 $this->notifications->orderOutForDelivery($updated);
                 $this->emails->sendOrderOutForDelivery($updated);

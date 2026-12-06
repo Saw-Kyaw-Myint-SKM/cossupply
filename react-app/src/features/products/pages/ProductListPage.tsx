@@ -36,6 +36,7 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { ProductCard, describeCatalogError } from '../components/ProductUi';
 import { OtherItemNotice } from '../components/OtherItemNotice';
+import { ExcelRequestNotice } from '../components/ExcelRequestNotice';
 import { useAuth } from '../../../lib/auth-context';
 import { useI18n } from '../../../lib/i18n-context';
 import { usePublicSettings } from '../../../lib/public-settings-context';
@@ -193,7 +194,7 @@ function LoadingMoreRow({ label }: { label: string }) {
 
 export default function ProductListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { displayName } = useI18n();
+  const { t, displayName } = useI18n();
   const { userType } = useAuth();
   const { supplierDisplay, isLoading: settingsLoading } = usePublicSettings();
   const showOtherItemNotice = userType !== 'admin';
@@ -558,8 +559,10 @@ export default function ProductListPage() {
     <div className="space-y-6">
       <PageHeader
         title="Products"
-        description="Prices shown are display prices and are confirmed in your quotation."
+        description={t('catalogDescription')}
       />
+
+      {showOtherItemNotice ? <ExcelRequestNotice /> : null}
 
       {showOtherItemNotice ? <OtherItemNotice /> : null}
 

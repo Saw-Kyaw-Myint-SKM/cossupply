@@ -8,7 +8,10 @@
  */
 import type { Translator } from '../../../lib/i18n-context';
 import type { CustomerAddress, CustomerAddressInput } from '../../customer/api/addressesApi';
-import type { QuotationRequestInput } from '../api/quotationsApi';
+import type {
+  QuotationRequestImportInput,
+  QuotationRequestInput,
+} from '../api/quotationsApi';
 import type { CartItem } from '../../../lib/cart-storage';
 import { quantityError } from '../../../lib/cart-storage';
 
@@ -56,6 +59,10 @@ export function emptyManualAddress(): ManualAddressState {
 export interface ManualQuotationItemState {
   key: string;
   product_name: string;
+  /** Optional customer-supplied SKU; used by Excel import matching. */
+  sku?: string;
+  /** Original Excel row number, used to attach catalog suggestions. */
+  sourceRowNumber?: number;
   quantity: string;
   unit: string;
 }
@@ -151,6 +158,8 @@ export interface BuildQuotationPayloadArgs {
   items: CartItem[];
   /** Free-text items the customer could not find in the catalog. */
   manualItems?: ManualQuotationItemState[];
+  /** Reference rows from an Excel/CSV upload (Excel-only request page). */
+  importMeta?: QuotationRequestImportInput | null;
   requiredDeliveryDate: string;
   customerNote: string;
   t: Translator;
@@ -315,8 +324,10 @@ export function buildQuotationRequestPayload(args: BuildQuotationPayloadArgs): B
               product_name: item.product_name.trim(),
               quantity: Math.max(1, Math.trunc(Number(item.quantity))),
               ...(item.unit.trim() !== '' ? { unit: item.unit.trim() } : {}),
+              ...(item.sku?.trim() ? { sku: item.sku.trim() } : {}),
             })),
           ],
+          ...(args.importMeta ? { import: args.importMeta } : {}),
           name: delivery.name,
           phone: delivery.phone,
           ...(companyName !== '' ? { company_name: companyName } : {}),

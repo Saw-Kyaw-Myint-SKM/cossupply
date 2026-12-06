@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AdminAuthController;
 use App\Http\Controllers\Api\V1\AdminBannerController;
 use App\Http\Controllers\Api\V1\AdminCategoryController;
 use App\Http\Controllers\Api\V1\AdminCustomerController;
+use App\Http\Controllers\Api\V1\AdminDashboardController;
 use App\Http\Controllers\Api\V1\AdminEmailLogController;
 use App\Http\Controllers\Api\V1\AdminManagementController;
 use App\Http\Controllers\Api\V1\AdminOrderController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Api\V1\AdminQuotationController;
 use App\Http\Controllers\Api\V1\AdminQuotationRequestController;
 use App\Http\Controllers\Api\V1\AdminSettingController;
 use App\Http\Controllers\Api\V1\AdminSupplierController;
+use App\Http\Controllers\Api\V1\AdminSupportController;
 use App\Http\Controllers\Api\V1\CustomerAddressController;
 use App\Http\Controllers\Api\V1\CustomerAuthController;
 use App\Http\Controllers\Api\V1\CustomerOrderController;
@@ -27,6 +29,7 @@ use App\Http\Controllers\Api\V1\PublicCategoryController;
 use App\Http\Controllers\Api\V1\PublicProductController;
 use App\Http\Controllers\Api\V1\PublicSettingController;
 use App\Http\Controllers\Api\V1\PublicSupplierController;
+use App\Http\Controllers\Api\V1\SupportController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -69,6 +72,28 @@ Route::get('/settings/public', [PublicSettingController::class, 'index']);
 
 /*
 |--------------------------------------------------------------------------
+| Public AI Support Chat
+|--------------------------------------------------------------------------
+|
+| Guests and signed-in customers share the same endpoints. The visitor token
+| is opaque and bound to one identity; an optional Sanctum bearer token links
+| the conversation to a customer without ever trusting a client customer id.
+|
+*/
+Route::prefix('support')->group(function () {
+    Route::get('/config', [SupportController::class, 'config']);
+    Route::post('/session', [SupportController::class, 'session'])
+        ->middleware('throttle:support-session');
+    Route::post('/messages', [SupportController::class, 'messages'])
+        ->middleware('throttle:ai-support');
+    Route::get('/messages', [SupportController::class, 'history'])
+        ->middleware('throttle:support-read');
+    Route::post('/conversations/new', [SupportController::class, 'newConversation'])
+        ->middleware('throttle:support-read');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Customer Authentication Routes (Public)
 |--------------------------------------------------------------------------
 */
@@ -101,6 +126,7 @@ Route::middleware(['auth:sanctum', 'active_account', 'customer'])->group(functio
     // Quotation requests (submitted from the cart, customer-owned reads)
     Route::get('/customer/quotation-requests', [CustomerQuotationRequestController::class, 'index']);
     Route::post('/customer/quotation-requests', [CustomerQuotationRequestController::class, 'store']);
+    Route::post('/customer/quotation-requests/import/matches', [CustomerQuotationRequestController::class, 'matchImport']);
     Route::get('/customer/quotation-requests/{quotationRequest}', [CustomerQuotationController::class, 'show']);
     // Idempotent first-view marker; same payload as the GET above.
     Route::post('/customer/quotation-requests/{quotationRequest}/view', [CustomerQuotationController::class, 'show']);
@@ -155,6 +181,10 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
     Route::post('/admin/logout', [AdminAuthController::class, 'logout']);
     Route::get('/admin/user', [AdminAuthController::class, 'user']);
 
+    // Dashboard activity totals, today's sidebar counters and hourly/daily series
+    Route::get('/admin/dashboard/counters', [AdminDashboardController::class, 'counters']);
+    Route::get('/admin/dashboard/stats', [AdminDashboardController::class, 'stats']);
+
     // Master settings
     Route::get('/admin/settings', [AdminSettingController::class, 'index']);
     Route::put('/admin/settings/{setting}', [AdminSettingController::class, 'update']);
@@ -179,6 +209,9 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
     Route::get('/admin/quotation-requests', [AdminQuotationRequestController::class, 'index']);
     Route::post('/admin/quotation-requests', [AdminQuotationRequestController::class, 'store']);
     Route::get('/admin/quotation-requests/{quotationRequest}', [AdminQuotationRequestController::class, 'show']);
+    Route::get('/admin/quotation-requests/{quotationRequest}/import', [AdminQuotationRequestController::class, 'showImport']);
+    Route::delete('/admin/quotation-requests/{quotationRequest}/import', [AdminQuotationRequestController::class, 'destroyImport'])
+        ->middleware('super_admin');
     Route::post('/admin/quotation-requests/{quotationRequest}/items', [AdminQuotationRequestController::class, 'storeItem']);
     Route::patch('/admin/quotation-requests/{quotationRequest}/items/{item}', [AdminQuotationRequestController::class, 'updateItem']);
     Route::patch('/admin/quotation-requests/{quotationRequest}/items/{item}/supplier', [AdminQuotationRequestController::class, 'updateItemSupplier']);
@@ -215,6 +248,12 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
     // Email delivery log and resend actions
     Route::get('/admin/email-logs', [AdminEmailLogController::class, 'index']);
     Route::post('/admin/email-logs/{emailLog}/resend', [AdminEmailLogController::class, 'resend']);
+
+    // AI support conversations: read-only list/detail, usage and audited delete
+    Route::get('/admin/support/conversations', [AdminSupportController::class, 'index']);
+    Route::get('/admin/support/conversations/{conversation}', [AdminSupportController::class, 'show']);
+    Route::delete('/admin/support/conversations/{conversation}', [AdminSupportController::class, 'destroy']);
+    Route::get('/admin/support/usage', [AdminSupportController::class, 'usage']);
 
     // Read-only customer directory and append-only audit trail
     Route::get('/admin/customers', [AdminCustomerController::class, 'index']);

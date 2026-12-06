@@ -10,7 +10,6 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Alert,
-  FALLBACK_THUMB,
   PageHeader,
   describeRequestError,
   inputClass,
@@ -21,6 +20,7 @@ import {
   textareaClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { formatMMK } from '../../../lib/money';
 import { useToast } from '../../../components/ui/Toast';
 import { listProducts, type Product } from '../api/productsApi';
@@ -812,9 +812,11 @@ export default function AdminQuotationRequestCreatePage() {
                         onClick={() => addProduct(product)}
                         className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gray-50"
                       >
-                        <img
-                          src={product.photo_url ?? FALLBACK_THUMB}
-                          alt=""
+                        <ProductThumb
+                          src={product.photo_url}
+                          name={product.name_en || product.name_mm}
+                          alt={product.name_en || product.name_mm}
+                          initialClassName="text-sm"
                           className="h-9 w-9 rounded border border-rule object-cover"
                         />
                         <span className="min-w-0 flex-1">
@@ -973,9 +975,11 @@ export default function AdminQuotationRequestCreatePage() {
                 <div key={line.key} className="rounded-lg border border-rule bg-white p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-3">
-                      <img
-                        src={line.photo_url ?? FALLBACK_THUMB}
-                        alt=""
+                      <ProductThumb
+                        src={line.photo_url}
+                        name={line.product_name}
+                        alt={line.product_name || 'Item'}
+                        initialClassName="text-lg"
                         className="h-11 w-11 flex-none rounded border border-rule object-cover"
                       />
                       <div className="min-w-0">

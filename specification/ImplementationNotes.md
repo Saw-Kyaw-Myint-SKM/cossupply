@@ -159,3 +159,36 @@ storage/app/private/signatures/
 - Company approval workflow
 - Delivery partner integration
 - Reviews and ratings
+
+## 9. AI Support Chat (Task 17)
+
+- Provider: DeepSeek `deepseek-flash` through the official `laravel/ai` SDK.
+  The API key lives only in the server `.env` (`DEEPSEEK_API_KEY`); it is never
+  sent to the SPA.
+- The widget is storefront-only. Guests may ask about the catalog, quotation
+  process, delivery and COD. Signed-in customers may also ask about their own
+  quotation. A quotation number owned by another customer returns
+  `not_found`, never `403`.
+- Only read-only tools exist: product search/detail, supplier delivery
+  information, the caller's own quotation summary and the caller's own order
+  lookup. The assistant cannot change a cart, submit a quotation request,
+  accept a quotation or read another customer's order.
+- Product search also matches size (for example A4) and returns
+  `similar_products` from the same product type when there is no exact match.
+  The assistant presents those as alternatives, never as the exact item.
+- Each message may include an allow-listed page key (and a product id on the
+  product detail page) so the assistant can tailor its answer and suggest the
+  next step. The raw URL is never forwarded and the page is not persisted.
+- A visitor token is bound to one identity. Signing in (or switching accounts)
+  rotates the token and separates history so a shared browser cannot leak one
+  customer's quotation to another.
+- Transcripts are stored in the SDK `agent_*` tables plus the
+  `support_conversations` sidecar for 90 days. `php artisan support:purge`
+  removes older rows and is the only allowed cPanel cron entry (one-shot, not
+  `schedule:run` or a worker).
+- Cost is capped by the $2/month hard stop, a 30/day message allowance set by a
+  super admin in Master Settings, and 20 requests/hour/IP. Individual
+  conversations have no separate cap. When a cap is hit the API returns
+  `429 limit_reached` and the UI shows the human contact channels.
+- Admin can list, read and delete transcripts, and see today/month usage.
+  Deletion writes a `support.conversation.deleted` audit entry.

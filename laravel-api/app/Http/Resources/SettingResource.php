@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Setting;
+use App\Services\Setting\SettingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -26,6 +27,7 @@ class SettingResource extends JsonResource
             'label' => $this->label,
             'description' => $this->description,
             'is_public' => (bool) $this->is_public,
+            'super_admin_only' => SettingService::isSuperAdminOnly($this->key),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }

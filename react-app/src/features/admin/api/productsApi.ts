@@ -2,8 +2,8 @@
  * Admin products API (Task 04).
  *
  * Wraps `/admin/products` as documented in `laravel-api/api_doc.md`.
- * Create and update payloads are multipart because the photo is required on
- * create; the update sends `_method=PUT` so PHP parses the uploaded file.
+ * Create and update payloads are multipart so an optional photo can be
+ * uploaded; the update sends `_method=PUT` so PHP parses the uploaded file.
  * Status changes always go through `PATCH /admin/products/{id}/status`.
  */
 import { apiRequest, type ApiResponse } from '../../../api/client';

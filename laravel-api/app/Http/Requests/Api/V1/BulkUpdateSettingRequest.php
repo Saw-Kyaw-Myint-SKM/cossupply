@@ -12,9 +12,26 @@ class BulkUpdateSettingRequest extends FormRequest
 {
     /**
      * Route access is enforced by the auth:sanctum + admin middleware.
+     * A batch that touches a super-admin-only setting is restricted to the
+     * super-admin role as a whole.
      */
     public function authorize(): bool
     {
+        $settings = $this->input('settings');
+
+        if (! is_array($settings)) {
+            return true;
+        }
+
+        $restricted = array_filter(
+            array_keys($settings),
+            fn (string $key): bool => SettingService::isSuperAdminOnly($key),
+        );
+
+        if ($restricted !== []) {
+            return $this->user()?->isSuperAdmin() === true;
+        }
+
         return true;
     }
 

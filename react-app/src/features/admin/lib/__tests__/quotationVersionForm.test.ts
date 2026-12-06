@@ -15,6 +15,7 @@ import {
   createVersionFormState,
   editVersionFormState,
   localVersionError,
+  localVersionErrors,
   missingRequestItemLines,
   previewTotals,
 } from '../quotationVersionForm';
@@ -32,6 +33,14 @@ function request(): AdminQuotationRequest {
     township: 'Bahan',
     status: 'CONTACTING_SUPPLIER',
     source: 'customer',
+    intake_channel: 'manual',
+    source_file_name: null,
+    import_row_count: null,
+    unmatched_item_count: 0,
+    has_import_data: false,
+    import_data_deleted: false,
+    can_delete_import: false,
+    import: null,
     can_edit_items: false,
     created_by_admin: null,
     assigned_admin: null,
@@ -276,6 +285,19 @@ describe('localVersionError', () => {
     state.items[0].unit_price = '45000';
 
     expect(localVersionError(state)).toBeNull();
+  });
+
+  it('returns field-keyed messages for local validation', () => {
+    const state = createVersionFormState(request(), 5, 7);
+    state.items[0].unit_price = '';
+    state.valid_until = '2020-01-01';
+
+    const errors = localVersionErrors(state);
+
+    expect(errors['items.0.unit_price']).toEqual([
+      'Enter a confirmed unit price for Plastic Chair.',
+    ]);
+    expect(errors.valid_until).toEqual(['The validity date cannot be in the past.']);
   });
 });
 

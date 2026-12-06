@@ -8,6 +8,7 @@ import {
   type SettingValue,
 } from '../api/settingsApi';
 import { useI18n, type TranslationKey } from '../../../lib/i18n-context';
+import { useAuth } from '../../../lib/auth-context';
 import { useToast } from '../../../components/ui/Toast';
 import type { ApiResponse } from '../../../api/client';
 
@@ -43,6 +44,7 @@ const GROUP_TITLES: Record<string, TranslationKey> = {
   order: 'orderGroup',
   payment: 'paymentGroup',
   storefront: 'storefrontGroup',
+  support: 'supportGroup',
 };
 
 const SELECT_OPTIONS: Record<string, readonly { value: string; labelKey: TranslationKey }[]> = {
@@ -73,6 +75,7 @@ const INTEGER_BOUNDS: Record<string, IntegerBounds> = {
   quotation_validity_days: { min: 1 },
   quotation_service_fee_percentage: { min: 0, max: 100 },
   default_delivery_fee: { min: 0 },
+  ai_support_daily_message_limit: { min: 1, max: 100000 },
 };
 
 function fieldId(key: string): string {
@@ -172,6 +175,7 @@ const inputErrorClass = 'border-red-300 focus:border-red-500 focus:ring-red-500'
 
 export default function AdminSettingsPage() {
   const { t } = useI18n();
+  const { admin } = useAuth();
   const { showToast } = useToast();
   const [settings, setSettings] = useState<Setting[] | null>(null);
   const [draft, setDraft] = useState<Draft>({});
@@ -331,6 +335,8 @@ export default function AdminSettingsPage() {
     const id = fieldId(setting.key);
     const draftValue = draft[setting.key];
     const hasError = Boolean(fieldErrors[setting.key]);
+    const locked = setting.super_admin_only && admin?.role !== 'super_admin';
+    const disabled = isSaving || locked;
     const controlClass = `${inputBaseClass} ${hasError ? inputErrorClass : inputNormalClass}`;
     const describedBy =
       [
@@ -348,7 +354,7 @@ export default function AdminSettingsPage() {
             id={id}
             type="checkbox"
             checked={checked}
-            disabled={isSaving}
+            disabled={disabled}
             aria-invalid={hasError || undefined}
             aria-describedby={describedBy}
             onChange={(event) => handleValueChange(setting.key, event.target.checked)}
@@ -373,7 +379,7 @@ export default function AdminSettingsPage() {
           inputMode="numeric"
           required
           value={typeof draftValue === 'string' ? draftValue : ''}
-          disabled={isSaving}
+          disabled={disabled}
           aria-invalid={hasError || undefined}
           aria-describedby={describedBy}
           onChange={(event) => handleValueChange(setting.key, event.target.value)}
@@ -389,7 +395,7 @@ export default function AdminSettingsPage() {
           id={id}
           required
           value={typeof draftValue === 'string' ? draftValue : ''}
-          disabled={isSaving}
+          disabled={disabled}
           aria-invalid={hasError || undefined}
           aria-describedby={describedBy}
           onChange={(event) => handleValueChange(setting.key, event.target.value)}
@@ -414,7 +420,7 @@ export default function AdminSettingsPage() {
         pattern={rules?.pattern}
         title={rules?.pattern ? t('lettersNumbersOnly') : undefined}
         value={typeof draftValue === 'string' ? draftValue : ''}
-        disabled={isSaving}
+        disabled={disabled}
         aria-invalid={hasError || undefined}
         aria-describedby={describedBy}
         onChange={(event) => handleValueChange(setting.key, event.target.value)}
@@ -540,6 +546,11 @@ export default function AdminSettingsPage() {
                             {t('public')}
                           </span>
                         ) : null}
+                        {setting.super_admin_only ? (
+                          <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                            {t('superAdminOnly')}
+                          </span>
+                        ) : null}
                       </div>
                       {setting.description ? (
                         <p
@@ -547,6 +558,11 @@ export default function AdminSettingsPage() {
                           className="mt-1 text-sm text-gray-500"
                         >
                           {setting.description}
+                        </p>
+                      ) : null}
+                      {setting.super_admin_only && admin?.role !== 'super_admin' ? (
+                        <p className="mt-1 text-xs text-amber-800">
+                          {t('superAdminOnlyHint')}
                         </p>
                       ) : null}
                     </div>

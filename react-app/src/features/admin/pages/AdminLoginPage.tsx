@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FiArrowLeft, FiLock, FiMail } from 'react-icons/fi';
 import { useAuth } from '../../../lib/auth-context';
 import { useI18n } from '../../../lib/i18n-context';
+import { AuthError, AuthField, AuthShell, AuthSubmit } from '../../auth/components/AuthShell';
 
 /**
- * Admin Login Page
+ * Admin login page.
+ *
+ * Uses the same split shell as the customer sign-in, with copy and feature
+ * lines written for the admin workflow.
  */
 export default function AdminLoginPage() {
   const navigate = useNavigate();
   const { adminLogin } = useAuth();
   const { t } = useI18n();
-  
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -39,78 +44,68 @@ export default function AdminLoginPage() {
     }
   };
 
-  return (
-    <div className="max-w-md mx-auto">
-      <div className="glass-card p-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6 text-center">
-          {t('adminLoginTitle')}
-        </h1>
-
-        {error && (
-          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md">
-            <p className="text-sm text-red-600">{error}</p>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-              {t('email')}
-            </label>
-            <input
-              type="email"
-              id="email"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              placeholder={t('adminEmailPlaceholder')}
-              required
-            />
-            {fieldErrors.email && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.email[0]}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
-              {t('password')}
-            </label>
-            <input
-              type="password"
-              id="password"
-              value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              required
-            />
-            {fieldErrors.password && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.password[0]}</p>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full py-1.5 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-gray-800 hover:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isLoading ? t('loggingIn') : t('login')}
-          </button>
-        </form>
-
-        <div className="mt-4 pt-4 border-t border-gray-200">
-          <p className="text-sm text-gray-500 text-center">
-            {t('customerQuestion')}{' '}
-            <Link to="/login" className="font-medium text-gray-700 hover:text-gray-900">
-              {t('loginHere')}
-            </Link>
-          </p>
-          <p className="mt-2 text-center">
-            <Link to="/" className="text-sm font-medium text-gray-500 hover:text-gray-700">
-              ← {t('goToShop')}
-            </Link>
-          </p>
-        </div>
+  const footer = (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-paper/70 px-4 py-3 text-xs">
+        <span className="text-muted">{t('customerQuestion')}</span>
+        <Link to="/login" className="font-semibold text-ink hover:text-primary">
+          {t('loginHere')}
+        </Link>
       </div>
+
+      <Link
+        to="/"
+        className="hidden items-center justify-center gap-1.5 text-sm font-medium text-muted hover:text-ink lg:flex"
+      >
+        <FiArrowLeft aria-hidden="true" className="h-4 w-4" />
+        {t('authBackToShop')}
+      </Link>
     </div>
+  );
+
+  return (
+    <AuthShell
+      kind="admin"
+      title={t('adminLoginTitle')}
+      subtitle={t('adminLoginSubtitle')}
+      footer={footer}
+    >
+      {error ? (
+        <div className="mb-5">
+          <AuthError message={error} />
+        </div>
+      ) : null}
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <AuthField
+          id="email"
+          label={t('email')}
+          type="email"
+          value={formData.email}
+          onChange={(value) => setFormData({ ...formData, email: value })}
+          icon={<FiMail className="h-4 w-4" />}
+          placeholder={t('adminEmailPlaceholder')}
+          autoComplete="username"
+          inputMode="email"
+          autoFocus
+          required
+          error={fieldErrors.email?.[0]}
+        />
+
+        <AuthField
+          id="password"
+          label={t('password')}
+          type="password"
+          value={formData.password}
+          onChange={(value) => setFormData({ ...formData, password: value })}
+          icon={<FiLock className="h-4 w-4" />}
+          autoComplete="current-password"
+          required
+          error={fieldErrors.password?.[0]}
+        />
+
+        <AuthSubmit loading={isLoading} label={isLoading ? t('loggingIn') : t('login')} />
+      </form>
+    </AuthShell>
   );
 }

@@ -18,6 +18,7 @@ import { AreaSwitch } from './AreaSwitch';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
 import { useI18n, type TranslationKey } from '../../lib/i18n-context';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { SupportWidget } from '../../features/support/components/SupportWidget';
 
 interface NavItem {
   to: string;
@@ -232,6 +233,8 @@ export function CustomerLayout() {
           })}
         </ul>
       </nav>
+
+      <SupportWidget />
     </div>
   );
 }

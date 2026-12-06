@@ -14,6 +14,15 @@ export interface ApiResponse<T> {
   errors?: Record<string, string[]>;
   /** HTTP status of the response; undefined when the request never reached the server. */
   status?: number;
+  /**
+   * Machine-readable error code from APIs that answer with `{error: "..."}`
+   * instead of a message (for example the support chat contract). Optional and
+   * additive: existing callers keep reading `message`/`errors` as before.
+   */
+  error?: string;
+  /** Extra error detail used by the support limits/throttle contract. */
+  reason?: string;
+  retry_after?: number;
 }
 
 export interface ApiError {
@@ -67,11 +76,25 @@ export async function apiRequest<T>(
     const data = await response.json();
 
     if (!response.ok) {
+      const retryAfterHeader =
+        typeof response.headers?.get === 'function' ? response.headers.get('Retry-After') : null;
+      const retryAfter =
+        retryAfterHeader !== null && Number.isFinite(Number(retryAfterHeader))
+          ? Number(retryAfterHeader)
+          : typeof data.retry_after === 'number'
+            ? data.retry_after
+            : undefined;
       return {
         success: false,
         message: data.message || 'An error occurred',
         errors: data.errors,
         status: response.status,
+        // Support chat (and other `{error:"code"}` APIs) expose a stable code
+        // alongside the HTTP status. Preserve it without changing how existing
+        // pages read `message` and `errors`.
+        ...(typeof data.error === 'string' ? { error: data.error } : {}),
+        ...(typeof data.reason === 'string' ? { reason: data.reason } : {}),
+        ...(retryAfter !== undefined ? { retry_after: retryAfter } : {}),
       };
     }
 

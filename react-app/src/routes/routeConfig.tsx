@@ -63,6 +63,12 @@ const AdminOrderDetailPage = lazy(() => import('../features/admin/pages/OrderDet
 const AdminEmailLogsPage = lazy(() => import('../features/admin/pages/EmailLogsPage'));
 const AdminAuditLogsPage = lazy(() => import('../features/admin/pages/AuditLogsPage'));
 const AdminCustomersPage = lazy(() => import('../features/admin/pages/CustomersPage'));
+const AdminSupportConversationsPage = lazy(
+  () => import('../features/admin/pages/SupportConversationsPage'),
+);
+const AdminSupportConversationDetailPage = lazy(
+  () => import('../features/admin/pages/SupportConversationDetailPage'),
+);
 
 // Layout
 import { AppLayout } from '../components/layout/AppLayout';
@@ -279,6 +285,14 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: 'excel-requests',
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <QuotationRequestListPage intake="excel" />
+          </Suspense>
+        ),
+      },
+      {
         path: 'quotation-requests/new',
         element: (
           <Suspense fallback={<PageLoader />}>
@@ -363,6 +377,22 @@ export const router = createBrowserRouter([
         element: (
           <Suspense fallback={<PageLoader />}>
             <AdminCustomersPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'support',
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <AdminSupportConversationsPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'support/:conversationId',
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <AdminSupportConversationDetailPage />
           </Suspense>
         ),
       },
@@ -548,6 +578,14 @@ export const router = createBrowserRouter([
         element: (
           <Suspense fallback={<PageLoader />}>
             <QuotationRequestFormPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: 'new/excel',
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <QuotationRequestFormPage requestMode="excel" />
           </Suspense>
         ),
       },

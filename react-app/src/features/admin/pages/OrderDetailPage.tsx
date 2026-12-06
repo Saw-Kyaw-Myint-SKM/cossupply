@@ -34,6 +34,7 @@ import {
   secondaryButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { formatMMK } from '../../../lib/money';
 import { getAdminOrder } from '../api/orderAdminApi';
 import OrderFulfilmentPanel from '../components/OrderFulfilmentPanel';
@@ -131,23 +132,13 @@ function ContactLink({
 function ItemLine({ item }: { item: OrderItem }) {
   return (
     <li className="flex items-start gap-3 px-4 py-2.5">
-      <span className="h-11 w-11 flex-none overflow-hidden rounded-lg bg-paper ring-1 ring-inset ring-line/60">
-        {item.photo_url ? (
-          <img
-            src={item.photo_url}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="flex h-full w-full items-center justify-center text-subtle"
-          >
-            <FiPackage className="h-4 w-4" />
-          </span>
-        )}
-      </span>
+      <ProductThumb
+        src={item.photo_url}
+        name={item.product_name_snapshot}
+        alt={item.product_name_snapshot}
+        initialClassName="text-sm"
+        className="h-11 w-11 flex-none overflow-hidden rounded-lg bg-paper object-cover ring-1 ring-inset ring-line/60"
+      />
 
       <div className="min-w-0 flex-1">
         <p className="text-sm leading-snug text-ink">{item.product_name_snapshot}</p>

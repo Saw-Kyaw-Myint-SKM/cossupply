@@ -1,4 +1,4 @@
-import { FALLBACK_THUMB } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { useI18n } from '../../../lib/i18n-context';
 import { formatLocalDate } from '../../../lib/localization';
 import { formatMMK } from '../../../lib/money';
@@ -49,11 +49,11 @@ export default function QuotationVersionDetail({ version }: QuotationVersionDeta
                 <td className="px-4 py-3 tabular-nums text-gray-400">{index + 1}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-start gap-3">
-                    <img
-                      src={item.photo_url ?? FALLBACK_THUMB}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
+                    <ProductThumb
+                      src={item.photo_url}
+                      name={item.product_name_snapshot}
+                      alt={item.product_name_snapshot}
+                      initialClassName="text-lg"
                       className="h-12 w-12 flex-none rounded-md border border-rule bg-gray-50 object-cover"
                     />
                     <div className="min-w-0">

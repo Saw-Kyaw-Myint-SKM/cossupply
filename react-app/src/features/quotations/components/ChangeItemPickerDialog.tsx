@@ -9,10 +9,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FiMinus, FiPlus, FiSearch, FiX } from 'react-icons/fi';
 import {
-  FALLBACK_THUMB,
   inputClass,
   primaryButtonClass,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { listProducts, type PublicProduct } from '../../../api/catalog';
 import { useI18n } from '../../../lib/i18n-context';
 import { formatQuotationAmount } from '../lib/quotationView';
@@ -293,11 +293,11 @@ export function ChangeItemPickerDialog({
 
                 return (
                   <li key={product.id} className="flex items-start gap-3 py-3">
-                    <img
-                      src={product.photo_url ?? FALLBACK_THUMB}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
+                    <ProductThumb
+                      src={product.photo_url}
+                      name={product.name_en || product.name_mm}
+                      alt={displayName(product)}
+                      initialClassName="text-lg"
                       className="h-12 w-12 flex-none rounded-lg border border-rule bg-gray-50 object-cover"
                     />
                     <div className="min-w-0 flex-1">

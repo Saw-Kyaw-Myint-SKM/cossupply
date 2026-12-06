@@ -6,6 +6,7 @@
  * attempt is never overwritten.
  */
 import { useEffect, useState, type FormEvent } from 'react';
+import { FiSearch } from 'react-icons/fi';
 import { useI18n } from '../../../lib/i18n-context';
 import { formatLocalDate } from '../../../lib/localization';
 import {
@@ -27,6 +28,14 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { TableActions } from '../../../components/ui/TableActions';
 import { MobileRecordCard, MobileRecordList } from '../../../components/admin-ui/MobileRecordList';
+import {
+  AdminFilterBackdrop,
+  AdminFilterButton,
+  AdminFilterSheetFooter,
+  AdminFilterSheetHandle,
+  adminFilterSheetClass,
+  useAdminFilterSheet,
+} from '../../../components/admin-ui/AdminFilterDialog';
 import type { PaginationMeta } from '../../../api/query';
 import {
   listEmailLogs,
@@ -51,6 +60,9 @@ export default function AdminEmailLogsPage() {
   const [status, setStatus] = useState<EmailLogStatus | ''>('FAILED');
   const [search, setSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useAdminFilterSheet(filtersOpen, () => setFiltersOpen(false));
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
@@ -99,6 +111,13 @@ export default function AdminEmailLogsPage() {
     setSearchTerm(search.trim());
   };
 
+  const clearFilters = () => {
+    setStatus('');
+    setSearch('');
+    setSearchTerm('');
+    setPage(1);
+  };
+
   const resend = async (log: EmailLog) => {
     setResendingId(log.id);
     setNotice(null);
@@ -143,7 +162,47 @@ export default function AdminEmailLogsPage() {
         description={t('emailDeliveryDescription')}
       />
 
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-rule bg-plate p-4">
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <form
+          onSubmit={submitSearch}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          role="search"
+          aria-label={t('recipientOrSubject')}
+        >
+          <input
+            id="email-log-search-mobile"
+            type="search"
+            aria-label={t('recipientOrSubject')}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            maxLength={100}
+            placeholder={t('emailLogSearchPlaceholder')}
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm placeholder:text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <button
+            type="submit"
+            aria-label={t('search')}
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-primary text-white shadow-sm hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <FiSearch aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </form>
+        <AdminFilterButton
+          activeCount={[status, searchTerm].filter(Boolean).length}
+          onClick={() => setFiltersOpen(true)}
+        />
+      </div>
+
+      <AdminFilterBackdrop open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+
+      <div
+        className={adminFilterSheetClass(
+          filtersOpen,
+          'flex flex-wrap items-end gap-3 rounded-lg border border-rule bg-plate p-4',
+          'lg:flex',
+        )}
+      >
+        <AdminFilterSheetHandle />
         <div>
           <label htmlFor="email-log-status" className="block text-sm font-medium text-ink">
             {t('status')}
@@ -198,6 +257,11 @@ export default function AdminEmailLogsPage() {
             </button>
           ) : null}
         </form>
+        <AdminFilterSheetFooter
+          onClose={() => setFiltersOpen(false)}
+          onClear={clearFilters}
+          activeCount={[status, searchTerm].filter(Boolean).length}
+        />
       </div>
 
       {notice ? <Alert tone="success">{notice}</Alert> : null}

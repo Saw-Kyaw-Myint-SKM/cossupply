@@ -19,6 +19,7 @@ import { AreaSwitch } from './AreaSwitch';
 import { useAuth } from '../../lib/auth-context';
 import { useCart } from '../../lib/cart-context';
 import { NotificationBell } from '../../features/notifications/components/NotificationBell';
+import { SupportWidget } from '../../features/support/components/SupportWidget';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { AnnouncementBar } from './AnnouncementBar';
 
@@ -245,6 +246,8 @@ export function AppLayout() {
       </header>
 
       <AnnouncementBar />
+
+      <SupportWidget />
 
       {/* Mobile menu overlay: floats above the page content instead of
           pushing it down, with a dimmed backdrop that closes on tap. */}

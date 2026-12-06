@@ -24,7 +24,6 @@ import {
 } from 'react-icons/fi';
 import {
   Alert,
-  FALLBACK_THUMB,
   Field,
   StatusBadge,
   describeCustomerLoadError,
@@ -35,6 +34,7 @@ import {
   secondaryButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { useI18n, type Translator } from '../../../lib/i18n-context';
 import { saveDownloadedFile } from '../../../lib/downloadFile';
 import type { ApiResponse } from '../../../api/client';
@@ -1008,11 +1008,11 @@ export default function QuotationDetailPage() {
                               className="space-y-2 px-4 py-3 text-sm"
                             >
                               <div className="flex items-start gap-3">
-                                <img
-                                  src={item.photo_url ?? FALLBACK_THUMB}
-                                  alt=""
-                                  loading="lazy"
-                                  decoding="async"
+                                <ProductThumb
+                                  src={item.photo_url}
+                                  name={item.product_name_snapshot}
+                                  alt={item.product_name_snapshot}
+                                  initialClassName="text-lg"
                                   className="h-12 w-12 flex-none rounded-lg border border-rule bg-gray-50 object-cover"
                                 />
                                 <div className="min-w-0">
@@ -1105,11 +1105,11 @@ export default function QuotationDetailPage() {
                                     className="px-5 py-3 text-left font-normal sm:px-6"
                                   >
                                     <div className="flex items-start gap-3">
-                                      <img
-                                        src={item.photo_url ?? FALLBACK_THUMB}
-                                        alt=""
-                                        loading="lazy"
-                                        decoding="async"
+                                      <ProductThumb
+                                        src={item.photo_url}
+                                        name={item.product_name_snapshot}
+                                        alt={item.product_name_snapshot}
+                                        initialClassName="text-lg"
                                         className="h-12 w-12 flex-none rounded-lg border border-rule bg-gray-50 object-cover"
                                       />
                                       <div className="min-w-0">

@@ -7,7 +7,7 @@ Production layout:
 | React SPA | `https://cosupplymm.com` | cPanel public HTML folder for `cosupplymm.com` (static build output) |
 | Laravel API | `https://api.cosupplymm.com` | `laravel-api/public` — **never** the project root. On the current Z.com cPanel the document root is fixed at `public_html/api.cosupplymm.com` with a custom `index.php`; see [`cpanel-deployment.md`](./cpanel-deployment.md#api-document-root). |
 
-The API is a Laravel 12 application on PHP 8.2+, MySQL, and local file storage.
+The API is a Laravel 12 application on PHP 8.3+, MySQL, and local file storage.
 There is **no scheduler, queue worker, or WebSocket process** in the MVP.
 
 For the concrete cPanel account, real paths, upload steps, and the failures we
@@ -19,7 +19,7 @@ checklist.
 
 ## 1. Server requirements
 
-- PHP 8.2+ with `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `tokenizer`,
+- PHP 8.3+ with `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `tokenizer`,
   `xml`, `ctype`, `json`, `bcmath`, `curl`.
 - MySQL 8.0+ or MariaDB 10.4+.
 - Apache with `mod_rewrite` (the shipped `public/.htaccess` handles the front
@@ -86,6 +86,16 @@ MAIL_USERNAME=info@cosupplymm.com
 MAIL_PASSWORD=<mailbox_password>
 MAIL_FROM_ADDRESS=info@cosupplymm.com
 MAIL_FROM_NAME="CoSupply"
+
+# AI support chat (optional until enabled in Admin > Settings).
+# The key stays server-side; never expose it to the Vite build.
+DEEPSEEK_API_KEY=
+AI_SUPPORT_MODEL=deepseek-flash
+AI_SUPPORT_MONTHLY_BUDGET_USD=2.00
+# Default only; a super admin can override it in Admin > Settings.
+AI_SUPPORT_DAILY_MESSAGE_LIMIT=30
+AI_SUPPORT_HOURLY_IP_LIMIT=20
+AI_SUPPORT_RETENTION_DAYS=90
 ```
 
 Transactional email rules:
@@ -135,6 +145,12 @@ php artisan key:generate --force      # only on the first deploy, if APP_KEY is 
 php artisan migrate --force
 php artisan storage:link
 ```
+
+The AI support feature adds `laravel/ai`. Its published `config/ai.php` and
+the `agent_conversations` migration are committed, so a normal deploy only
+needs `composer install` and `migrate`. Set `DEEPSEEK_API_KEY` and the
+`AI_SUPPORT_*` values before enabling the feature in Admin > Settings, and add
+the weekly `support:purge` cron described above.
 
 Create `.env` first (section 3): `key:generate` writes the key into that file.
 If `.env` is not writable, use `php artisan key:generate --show` and paste the
@@ -233,6 +249,9 @@ absent.
 - Notifications are database-backed and polled by the SPA every 60 seconds.
 - **Do not add** `schedule:run` cron entries, `queue:work`, Horizon, or
   WebSocket/Reverb processes for core MVP behavior.
+- One exception is the AI support retention command: a weekly cPanel cron may
+  run `php artisan support:purge --days=90`. It is a one-shot command, not a
+  scheduler or worker, and only deletes chat rows past the retention window.
 - An infrastructure cron job for database/file backups is still recommended
   (see below); it is not part of the application runtime.
 
@@ -313,7 +332,8 @@ The recurring production failures and their fixes are documented in
 - [ ] Config/route/view caches rebuilt
 - [ ] HTTPS forced; secure cookies enabled
 - [ ] CORS preflight returns only `https://cosupplymm.com` (no credentials header)
-- [ ] No queue worker or scheduler registered
+- [ ] No queue worker or scheduler registered; the only cron is the one-shot `support:purge --days=90`
+- [ ] `DEEPSEEK_API_KEY` set if AI support is used; `ai_support_enabled` intentionally off/on
 - [ ] Backup and restore procedure documented and tested
 - [ ] All eight end-to-end scenarios pass in staging
 - [ ] `php artisan test` and `vendor/bin/pint --test` pass

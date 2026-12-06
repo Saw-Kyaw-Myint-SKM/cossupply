@@ -14,7 +14,8 @@ import type {
   PublicProductPrice,
   StockStatus,
 } from "../../../api/catalog";
-import { Alert, FALLBACK_THUMB, ReceiptCheckMark, useReceipt } from "../../../components/catalog-ui/CatalogUi";
+import { Alert, ReceiptCheckMark, useReceipt } from "../../../components/catalog-ui/CatalogUi";
+import { ProductThumb } from "../../../components/catalog-ui/ProductThumb";
 import { FiLock, FiPlus } from "react-icons/fi";
 import { formatMMK } from "../../../lib/money";
 import {
@@ -331,11 +332,14 @@ export function ProductCard({
           to={`/products/${product.id}`}
           className={`relative flex ${mediaHeight} items-center justify-center overflow-hidden rounded-t-2xl bg-gradient-to-br from-white/70 via-white/30 to-primary-light/50`}
         >
-          <img
-            src={product.photo_url ?? FALLBACK_THUMB}
+          <ProductThumb
+            src={product.photo_url}
+            name={product.name_en || product.name_mm}
             alt={displayName}
-            loading="lazy"
-            decoding="async"
+            fallback="name"
+            fallbackTextClassName={
+              compact ? "text-[13px] leading-4 sm:text-sm" : "text-sm sm:text-base"
+            }
             className={`h-full w-full object-cover ${
               blocked
                 ? "opacity-70 contrast-90 grayscale"
@@ -351,11 +355,9 @@ export function ProductCard({
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                className="pointer-events-none absolute bottom-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-lg backdrop-blur-sm"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-lg backdrop-blur-sm">
-                  <FiLock aria-hidden="true" className="h-4 w-4 text-muted" />
-                </div>
+                <FiLock aria-hidden="true" className="h-4 w-4 text-muted" />
               </div>
             </>
           ) : null}

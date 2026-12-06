@@ -45,7 +45,7 @@ class StoreProductRequest extends FormRequest
             'color' => ['nullable', 'string', 'max:100'],
             'unit' => ['required', 'string', 'max:50'],
             'package_size' => ['nullable', 'string', 'max:100'],
-            'photo' => ['required', 'file', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
+            'photo' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
             'status' => ['nullable', Rule::in([ProductStatus::DRAFT->value, ProductStatus::PUBLISHED->value])],
             'retail_price' => ['required', 'integer', 'min:1'],
             'wholesale_price' => ['nullable', 'integer', 'min:0'],

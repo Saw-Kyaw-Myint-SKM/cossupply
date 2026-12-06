@@ -75,8 +75,24 @@ export type QuotationRequestItemInput =
       specification?: string;
     };
 
+export interface QuotationRequestImportRowInput {
+  row_number: number;
+  product_name: string | null;
+  sku?: string | null;
+  quantity: number | null;
+  unit?: string | null;
+}
+
+export interface QuotationRequestImportInput {
+  file_name: string;
+  file_type: 'xlsx' | 'csv';
+  rows: QuotationRequestImportRowInput[];
+}
+
 export interface QuotationRequestInput {
   items: QuotationRequestItemInput[];
+  /** Reference data from an Excel/CSV upload; null for cart/manual requests. */
+  import?: QuotationRequestImportInput;
   name: string;
   phone: string;
   company_name?: string;
@@ -331,6 +347,46 @@ export async function listQuotationRequests(
  * callers must keep the buyer's form intact when the response carries
  * `errors` (including per-item keys such as `items.0.quantity`).
  */
+export type ImportMatchStatus = 'matched' | 'possible' | 'ambiguous' | 'unmatched';
+
+export interface ImportMatchProduct {
+  id: number;
+  name: string;
+  sku: string | null;
+  unit: string | null;
+}
+
+export interface ImportMatchResult {
+  row_number: number;
+  match_status: ImportMatchStatus;
+  matched_product_id: number | null;
+  matched_product_name: string | null;
+  matched_product: ImportMatchProduct | null;
+  suggested_products: ImportMatchProduct[];
+}
+
+/**
+ * POST /customer/quotation-requests/import/matches
+ *
+ * Advisory catalog suggestions for rows parsed in the browser. The request
+ * submission recomputes the matches server-side.
+ */
+export async function matchQuotationImport(
+  rows: Array<{
+    row_number: number;
+    product_name: string | null;
+    sku?: string | null;
+  }>,
+): Promise<ApiResponse<{ matches: ImportMatchResult[] }>> {
+  return apiRequest<{ matches: ImportMatchResult[] }>(
+    '/customer/quotation-requests/import/matches',
+    {
+      method: 'POST',
+      body: JSON.stringify({ rows }),
+    },
+  );
+}
+
 export async function createQuotationRequest(
   input: QuotationRequestInput,
 ): Promise<ApiResponse<{ quotation_request: QuotationRequest }>> {

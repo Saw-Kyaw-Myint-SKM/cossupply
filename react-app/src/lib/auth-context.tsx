@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { apiRequest } from '../api/client';
+import { writeSupportToken } from '../features/support/api/supportApi';
 
 // Types
 export interface User {
@@ -151,6 +152,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_TYPE_KEY);
     localStorage.removeItem(USER_KEY);
+    // The support visitor token is bound to the signed-in identity; a logout
+    // must not leave it behind for the next person on this browser. The panel
+    // clears its transcript through the support hook.
+    writeSupportToken(null);
     setState({
       user: null,
       admin: null,
@@ -177,6 +182,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_TYPE_KEY, 'customer');
       localStorage.setItem(USER_KEY, JSON.stringify(user));
+      // A different identity is now signed in; the guest visitor token must
+      // not carry the previous transcript into this account.
+      writeSupportToken(null);
       setState({
         user,
         admin: null,
@@ -201,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_TYPE_KEY, 'customer');
       localStorage.setItem(USER_KEY, JSON.stringify(user));
+      writeSupportToken(null);
       setState({
         user,
         admin: null,

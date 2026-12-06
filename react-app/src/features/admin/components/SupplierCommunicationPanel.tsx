@@ -12,13 +12,13 @@ import { useI18n } from '../../../lib/i18n-context';
 import { formatLocalDate } from '../../../lib/localization';
 import {
   Alert,
-  FALLBACK_THUMB,
   StatusBadge,
   inputClass,
   primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { formatMMK } from '../../../lib/money';
 import {
   createSupplierCommunication,
@@ -194,11 +194,11 @@ export default function SupplierCommunicationPanel({
       <ul className="divide-y divide-rule">
         {group.items.map((item) => (
           <li key={item.id} className="flex items-start gap-3 px-5 py-3.5">
-            <img
-              src={item.photo_url ?? FALLBACK_THUMB}
-              alt=""
-              loading="lazy"
-              decoding="async"
+            <ProductThumb
+              src={item.photo_url}
+              name={item.product_name_snapshot}
+              alt={item.product_name_snapshot}
+              initialClassName="text-lg"
               className="h-12 w-12 flex-none rounded-lg border border-rule bg-paper object-cover"
             />
             <div className="min-w-0 flex-1">

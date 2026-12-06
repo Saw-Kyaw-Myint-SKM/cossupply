@@ -88,6 +88,8 @@ Supplier, Product, Quotation, Order, Delivery နှင့် Cash Collection �
 | View own invoice/receipt | No | Own only | Yes | Future own only |
 | View notifications | No | Own only | Own/admin only | Future own only |
 | View audit logs | No | No | Yes | No |
+| Use AI support chat | Yes (no personal data) | Yes; own quotation summary only | No (no admin widget) | No |
+| View/delete AI chat transcripts | No | No | Yes, with audit log | No |
 
 ## 3. Security Rules
 

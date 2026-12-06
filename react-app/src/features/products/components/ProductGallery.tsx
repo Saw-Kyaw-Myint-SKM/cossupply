@@ -6,7 +6,7 @@
  * once a variant has been picked.
  */
 import type { PublicProduct, PublicProductVariant } from '../../../api/catalog';
-import { FALLBACK_BANNER } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 
 interface ProductGalleryProps {
   product: PublicProduct;
@@ -29,14 +29,15 @@ export default function ProductGallery({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="h-[280px] w-full overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-black/5 lg:h-[320px]">
-        <img
+        <ProductThumb
           key={selectedVariant?.id ?? 'product'}
-          src={selectedVariant?.photo_url ?? product.photo_url ?? FALLBACK_BANNER}
+          src={selectedVariant?.photo_url ?? product.photo_url}
+          name={product.name_en || product.name_mm}
           alt={
             selectedVariantLabel ? `${displayName} — ${selectedVariantLabel}` : displayName
           }
-          loading="lazy"
-          decoding="async"
+          fallback="name"
+          fallbackTextClassName="text-lg sm:text-xl"
           className="h-full w-full object-cover motion-safe:animate-rise-in"
         />
       </div>
@@ -54,11 +55,11 @@ export default function ProductGallery({
                 : 'border-rule hover:border-primary/50'
             }`}
           >
-            <img
-              src={product.photo_url ?? FALLBACK_BANNER}
-              alt=""
-              loading="lazy"
-              decoding="async"
+            <ProductThumb
+              src={product.photo_url}
+              name={product.name_en || product.name_mm}
+              alt={displayName}
+              initialClassName="text-xl"
               className="h-full w-full object-cover"
             />
           </button>
@@ -80,11 +81,11 @@ export default function ProductGallery({
                     : 'border-rule hover:border-primary/50'
                 } ${isUnavailable ? 'opacity-45' : ''}`}
               >
-                <img
-                  src={variant.photo_url ?? product.photo_url ?? FALLBACK_BANNER}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
+                <ProductThumb
+                  src={variant.photo_url ?? product.photo_url}
+                  name={product.name_en || product.name_mm}
+                  alt={`${displayName} ${variant.name || `variant ${variant.id}`}`}
+                  initialClassName="text-xl"
                   className="h-full w-full object-cover"
                 />
               </button>

@@ -33,6 +33,7 @@ import {
   secondaryButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
 import { useI18n, type Translator } from '../../../lib/i18n-context';
 import { formatMMK } from '../../../lib/money';
 import { saveDownloadedFile } from '../../../lib/downloadFile';
@@ -59,23 +60,13 @@ const MICRO_LABEL = 'text-[10.5px] font-semibold uppercase tracking-[0.14em] tex
 function ItemRow({ item, t }: { item: OrderItem; t: Translator }) {
   return (
     <li className="flex items-start gap-3 py-3">
-      <span className="h-11 w-11 flex-none overflow-hidden rounded-lg bg-paper ring-1 ring-inset ring-line/60">
-        {item.photo_url ? (
-          <img
-            src={item.photo_url}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="flex h-full w-full items-center justify-center text-subtle"
-          >
-            <FiPackage className="h-4 w-4" />
-          </span>
-        )}
-      </span>
+      <ProductThumb
+        src={item.photo_url}
+        name={item.product_name_snapshot}
+        alt={item.product_name_snapshot}
+        initialClassName="text-sm"
+        className="h-11 w-11 flex-none overflow-hidden rounded-lg bg-paper object-cover ring-1 ring-inset ring-line/60"
+      />
 
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium leading-snug text-ink">{item.product_name_snapshot}</p>

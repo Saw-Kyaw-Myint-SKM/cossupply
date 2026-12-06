@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FiBriefcase, FiLock, FiMail, FiPhone, FiUser } from 'react-icons/fi';
 import { useAuth } from '../../../lib/auth-context';
 import { useI18n } from '../../../lib/i18n-context';
+import { AuthError, AuthField, AuthShell, AuthSubmit } from '../components/AuthShell';
 
 interface FormData {
   name: string;
@@ -13,13 +15,15 @@ interface FormData {
 }
 
 /**
- * Customer Registration Page
+ * Customer registration page.
+ *
+ * Shares the sign-in shell so the two account screens feel like one place.
  */
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { register } = useAuth();
   const { t } = useI18n();
-  
+
   const [formData, setFormData] = useState<FormData>({
     name: '',
     phone: '',
@@ -32,10 +36,8 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
+  const setField = (field: keyof FormData) => (value: string) =>
+    setFormData((prev) => ({ ...prev, [field]: value }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,148 +66,109 @@ export default function RegisterPage() {
     }
   };
 
+  const footer = (
+    <p className="text-center text-sm text-muted">
+      {t('alreadyAccount')}{' '}
+      <Link to="/login" className="font-semibold text-primary hover:text-primary-hover">
+        {t('loginHere')}
+      </Link>
+    </p>
+  );
+
   return (
-    <div className="max-w-md mx-auto">
-      <div className="glass-card p-8">
-        <h1 className="text-2xl font-bold text-ink mb-6 text-center">
-          {t('registerTitle')}
-        </h1>
-
-        {error && (
-          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-md">
-            <p className="text-sm text-red-600">{error}</p>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="name" className="block text-sm font-medium text-ink mb-1">
-              {t('fullName')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              id="name"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-line rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              required
-            />
-            {fieldErrors.name && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.name[0]}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-ink mb-1">
-              {t('phoneNumber')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              id="phone"
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-line rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              placeholder="09xxxxxxxxx"
-              inputMode="tel"
-              autoComplete="tel"
-              required
-            />
-            {fieldErrors.phone && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.phone[0]}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-ink mb-1">
-              {t('email')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-line rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              autoComplete="email"
-              inputMode="email"
-              required
-            />
-            {fieldErrors.email && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.email[0]}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="company_name" className="block text-sm font-medium text-ink mb-1">
-              {t('companyNameOptional')}
-            </label>
-            <input
-              type="text"
-              id="company_name"
-              name="company_name"
-              value={formData.company_name}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-line rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-            />
-            {fieldErrors.company_name && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.company_name[0]}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-ink mb-1">
-              {t('password')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="password"
-              id="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-line rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              required
-              minLength={8}
-            />
-            {fieldErrors.password && (
-              <p className="mt-1 text-sm text-red-600">{fieldErrors.password[0]}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="password_confirmation" className="block text-sm font-medium text-ink mb-1">
-              {t('confirmPassword')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="password"
-              id="password_confirmation"
-              name="password_confirmation"
-              value={formData.password_confirmation}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border border-line rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full py-1.5 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isLoading ? t('creatingAccount') : t('register')}
-          </button>
-        </form>
-
-        <div className="mt-6 text-center">
-          <p className="text-sm text-muted">
-            {t('alreadyAccount')}{' '}
-            <Link to="/login" className="font-medium text-accent hover:text-accent/80">
-              {t('loginHere')}
-            </Link>
-          </p>
+    <AuthShell
+      kind="customer"
+      title={t('registerTitle')}
+      subtitle={t('registerSubtitle')}
+      footer={footer}
+    >
+      {error ? (
+        <div className="mb-5">
+          <AuthError message={error} />
         </div>
-      </div>
-    </div>
+      ) : null}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <AuthField
+          id="name"
+          label={t('fullName')}
+          value={formData.name}
+          onChange={setField('name')}
+          icon={<FiUser className="h-4 w-4" />}
+          autoComplete="name"
+          autoFocus
+          required
+          error={fieldErrors.name?.[0]}
+        />
+
+        <AuthField
+          id="phone"
+          label={t('phoneNumber')}
+          type="text"
+          value={formData.phone}
+          onChange={setField('phone')}
+          icon={<FiPhone className="h-4 w-4" />}
+          placeholder="09xxxxxxxxx"
+          autoComplete="tel"
+          inputMode="tel"
+          required
+          error={fieldErrors.phone?.[0]}
+        />
+
+        <AuthField
+          id="email"
+          label={t('email')}
+          type="email"
+          value={formData.email}
+          onChange={setField('email')}
+          icon={<FiMail className="h-4 w-4" />}
+          autoComplete="email"
+          inputMode="email"
+          required
+          error={fieldErrors.email?.[0]}
+        />
+
+        <AuthField
+          id="company_name"
+          label={t('companyNameOptional')}
+          value={formData.company_name}
+          onChange={setField('company_name')}
+          icon={<FiBriefcase className="h-4 w-4" />}
+          autoComplete="organization"
+          error={fieldErrors.company_name?.[0]}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AuthField
+            id="password"
+            label={t('password')}
+            type="password"
+            value={formData.password}
+            onChange={setField('password')}
+            icon={<FiLock className="h-4 w-4" />}
+            autoComplete="new-password"
+            required
+            minLength={8}
+            error={fieldErrors.password?.[0]}
+          />
+
+          <AuthField
+            id="password_confirmation"
+            label={t('confirmPassword')}
+            type="password"
+            value={formData.password_confirmation}
+            onChange={setField('password_confirmation')}
+            icon={<FiLock className="h-4 w-4" />}
+            autoComplete="new-password"
+            required
+            error={fieldErrors.password_confirmation?.[0]}
+          />
+        </div>
+
+        <div className="pt-1">
+          <AuthSubmit loading={isLoading} label={isLoading ? t('creatingAccount') : t('register')} />
+        </div>
+      </form>
+    </AuthShell>
   );
 }

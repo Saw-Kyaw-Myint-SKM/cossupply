@@ -131,6 +131,14 @@ php artisan config:cache && php artisan route:cache && php artisan view:cache
 curl -I https://api.cosupplymm.com/up
 ```
 
+AI support retention is the only allowed application cron: add a weekly cPanel
+cron entry that runs the one-shot command below. It is not `schedule:run` and
+does not require a worker.
+
+```bash
+cd /home/zufpszw2/cosupply/laravel-api && php artisan support:purge --days=90
+```
+
 Every later backend release:
 
 ```bash
@@ -211,6 +219,15 @@ Compress-Archive -Path react-app\dist\* -DestinationPath deploy\react-app-dist.z
 The zip must contain `index.html`, `assets/`, `favicon.ico`,
 `favicon-*.png`, `apple-touch-icon.png`, `.htaccess`, and `icons.svg` — not a
 top-level `dist/` folder.
+
+### Excel/CSV request imports
+
+The customer Excel/CSV request page parses `.xlsx` files in the browser with
+a dynamically imported JavaScript bundle. The file is never uploaded to the
+API, so cPanel does not need PhpSpreadsheet, PHP `zip`/`xml`/`gd`
+extensions, higher `upload_max_filesize`/`post_max_size` values, or a queue
+worker for this feature. Only the mapped item rows are sent with the normal
+quotation request POST.
 
 Upload the zip and extract it into `/home/zufpszw2/public_html/cosupplymm.com`
 (section 10).
@@ -365,6 +382,15 @@ MAIL_USERNAME=info@cosupplymm.com
 MAIL_PASSWORD=<mailbox_password>
 MAIL_FROM_ADDRESS=info@cosupplymm.com
 MAIL_FROM_NAME="CoSupply"
+
+# AI support chat (ships disabled; enable in Admin > Settings after testing).
+DEEPSEEK_API_KEY=
+AI_SUPPORT_MODEL=deepseek-flash
+AI_SUPPORT_MONTHLY_BUDGET_USD=2.00
+# Default only; a super admin can override it in Admin > Settings.
+AI_SUPPORT_DAILY_MESSAGE_LIMIT=30
+AI_SUPPORT_HOURLY_IP_LIMIT=20
+AI_SUPPORT_RETENTION_DAYS=90
 ```
 
 Rules:

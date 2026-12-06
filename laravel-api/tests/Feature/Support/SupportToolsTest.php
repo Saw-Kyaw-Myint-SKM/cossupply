@@ -1,0 +1,242 @@
+<?php
+
+namespace Tests\Feature\Support;
+
+use App\Ai\Agents\SupportAgent;
+use App\Ai\Tools\GetMyQuotation;
+use App\Ai\Tools\GetProduct;
+use App\Ai\Tools\SearchProducts;
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\Product;
+use App\Models\Quotation;
+use App\Models\QuotationRequest;
+use App\Models\QuotationVersionItem;
+use App\Models\Setting;
+use App\Models\Supplier;
+use App\Models\SupportVisitor;
+use Database\Seeders\SettingSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\Tools\Request;
+use Tests\TestCase;
+
+class SupportToolsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(SettingSeeder::class);
+    }
+
+    public function test_search_returns_only_published_products_and_clamps_the_limit(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $category = Category::factory()->create();
+
+        Product::factory()->count(7)
+            ->for($supplier)
+            ->for($category)
+            ->published()
+            ->withPrice()
+            ->withStock()
+            ->create();
+
+        Product::factory()->for($supplier)->for($category)->hidden()
+            ->withPrice()
+            ->create();
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'a', 'limit' => 50])),
+            true,
+        );
+
+        $this->assertCount(5, $payload['products']);
+        $this->assertArrayNotHasKey('wholesale_price', $payload['products'][0]);
+        $this->assertArrayNotHasKey('stock_quantity', $payload['products'][0]);
+    }
+
+    public function test_search_hides_supplier_identity_when_the_storefront_is_in_hidden_mode(): void
+    {
+        Setting::query()->where('key', 'storefront_supplier_display')->update(['value' => 'HIDDEN']);
+
+        $product = Product::factory()->published()->withPrice()->create();
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => $product->name_en])),
+            true,
+        );
+
+        $this->assertNotNull($payload['products'][0]);
+        $this->assertNull($payload['products'][0]['supplier_shop_name']);
+    }
+
+    public function test_search_expands_english_aliases_to_myanmar_names(): void
+    {
+        $product = Product::factory()->published()->withPrice()->create([
+            'name_mm' => 'တီရှပ်',
+            'name_en' => null,
+        ]);
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'T-shirt'])),
+            true,
+        );
+
+        $this->assertSame($product->id, $payload['products'][0]['id']);
+    }
+
+    public function test_search_matches_the_size_field_for_a4(): void
+    {
+        $product = Product::factory()->published()->withPrice()->create([
+            'name_en' => 'Copy Paper',
+            'name_mm' => 'စာရွက်',
+            'size' => 'A4',
+        ]);
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'A4'])),
+            true,
+        );
+
+        $this->assertSame('exact', $payload['match']);
+        $this->assertSame($product->id, $payload['products'][0]['id']);
+        $this->assertSame('A4', $payload['products'][0]['size']);
+    }
+
+    public function test_search_returns_similar_products_when_a4_has_no_exact_match(): void
+    {
+        $category = Category::factory()->create([
+            'name_en' => 'Paper & Stationery',
+            'name_mm' => 'စာရွက်နှင့် စာရေးကိရိယာ',
+        ]);
+
+        $paper = Product::factory()->for($category)->published()->withPrice()->create([
+            'name_en' => 'Double A Copy Paper',
+            'name_mm' => 'ဒပ်ဘယ်လ် အေ ကော်ပီစာရွက်',
+            'size' => 'A3',
+            'description' => 'Quality office paper',
+        ]);
+
+        $hidden = Product::factory()->for($category)->hidden()->withPrice()->create([
+            'name_en' => 'Hidden Copy Paper',
+            'name_mm' => 'ဝှက်ထားသော စာရွက်',
+            'size' => 'A3',
+            'description' => 'Quality office paper',
+        ]);
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'A4'])),
+            true,
+        );
+
+        $this->assertSame('similar', $payload['match']);
+        $this->assertSame([], $payload['products']);
+        $this->assertSame($paper->id, $payload['similar_products'][0]['id']);
+        $this->assertSame($category->id, $payload['similar_category']['id']);
+        $this->assertNotContains(
+            $hidden->id,
+            array_column($payload['similar_products'], 'id'),
+        );
+    }
+
+    public function test_search_returns_none_when_no_exact_or_similar_product_exists(): void
+    {
+        Product::factory()->published()->withPrice()->create([
+            'name_en' => 'Blue Pen',
+            'name_mm' => 'ဘောပင်',
+            'size' => 'M',
+        ]);
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'zzzz-no-match'])),
+            true,
+        );
+
+        $this->assertSame('none', $payload['match']);
+        $this->assertSame([], $payload['products']);
+        $this->assertSame([], $payload['similar_products']);
+    }
+
+    public function test_agent_instructions_include_the_current_page(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('page-test-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'en',
+        ]);
+
+        $agent = new SupportAgent($visitor, null, 'en', [
+            'key' => 'product_detail',
+            'entity_id' => 12,
+        ]);
+
+        $instructions = (string) $agent->instructions();
+
+        $this->assertStringContainsString('Product detail page (product_id=12)', $instructions);
+        $this->assertStringContainsString('add this product to the order list', $instructions);
+        $this->assertStringContainsString('Excel/CSV', $instructions);
+        $this->assertStringContainsString('5 MB', $instructions);
+        $this->assertStringContainsString('getMyOrder', $instructions);
+        $this->assertStringContainsString('ORD-2026-000055', $instructions);
+    }
+
+    public function test_get_product_returns_not_found_for_hidden_or_draft_products(): void
+    {
+        $product = Product::factory()->hidden()->withPrice()->create();
+
+        $payload = json_decode(
+            app(GetProduct::class)->handle(new Request(['product_id' => $product->id])),
+            true,
+        );
+
+        $this->assertSame('not_found', $payload['error']);
+    }
+
+    public function test_quotation_tool_requires_an_authenticated_customer(): void
+    {
+        $payload = json_decode(
+            (new GetMyQuotation(null))->handle(new Request([])),
+            true,
+        );
+
+        $this->assertSame('unauthenticated', $payload['error']);
+    }
+
+    public function test_quotation_tool_returns_only_the_owning_customers_summary(): void
+    {
+        $customer = Customer::factory()->create();
+        $other = Customer::factory()->create();
+
+        $request = QuotationRequest::factory()->for($customer)->create([
+            'quotation_number' => 'QT-2026-0001',
+        ]);
+
+        $quotation = Quotation::factory()->for($request, 'quotationRequest')->sent()->create();
+        QuotationVersionItem::factory()->forQuotation($quotation)->create([
+            'product_name_snapshot' => 'A4 copy paper',
+            'quantity' => 2,
+            'unit_price' => 1000,
+            'line_total' => 2000,
+        ]);
+
+        QuotationRequest::factory()->for($other)->create(['quotation_number' => 'QT-2026-9999']);
+
+        $own = json_decode((new GetMyQuotation($customer))->handle(new Request([])), true);
+
+        $this->assertSame('QT-2026-0001', $own['quotation_number']);
+        $this->assertSame(2000, $own['current_quotation']['items'][0]['line_total']);
+        $this->assertArrayNotHasKey('phone', $own);
+        $this->assertArrayNotHasKey('delivery_address', $own);
+        $this->assertArrayNotHasKey('service_fee_percentage', $own['current_quotation']);
+
+        $foreign = json_decode(
+            (new GetMyQuotation($customer))->handle(new Request(['quotation_number' => 'QT-2026-9999'])),
+            true,
+        );
+
+        $this->assertSame('not_found', $foreign['error']);
+    }
+}

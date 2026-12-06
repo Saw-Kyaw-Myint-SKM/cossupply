@@ -526,7 +526,7 @@ class NotificationEmailWorkflowTest extends TestCase
         AuditLog::query()->where('action', 'ORDER_SUPPLIER_CONFIRMED')->firstOrFail();
     }
 
-    public function test_out_for_delivery_and_delivered_create_customer_notifications_and_email(): void
+    public function test_ready_to_ship_out_for_delivery_and_delivered_notify_the_customer(): void
     {
         [, $token] = $this->authenticateAdmin();
         [$order, , , $customer] = $this->orderScenario(
@@ -538,6 +538,14 @@ class NotificationEmailWorkflowTest extends TestCase
         $this->withToken($token)->postJson("/api/v1/admin/orders/{$order->id}/delivery-status", [
             'status' => 'READY_TO_SHIP',
         ])->assertOk();
+
+        $this->assertDatabaseHas('email_logs', [
+            'related_type' => Order::class,
+            'related_id' => $order->id,
+            'email_type' => EmailType::ORDER_READY_TO_SHIP->value,
+            'status' => 'SENT',
+            'recipient_email' => 'buyer@example.com',
+        ]);
 
         $this->withToken($token)->postJson("/api/v1/admin/orders/{$order->id}/delivery-status", [
             'status' => 'OUT_FOR_DELIVERY',

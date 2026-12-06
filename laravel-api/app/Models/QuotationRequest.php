@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\IntakeChannel;
 use App\Enums\QuotationRequestStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,10 @@ class QuotationRequest extends Model
         'customer_note',
         'status',
         'source',
+        'intake_channel',
+        'source_file_name',
+        'import_row_count',
+        'unmatched_item_count',
         'created_by_admin_id',
         'assigned_admin_id',
     ];
@@ -47,6 +52,9 @@ class QuotationRequest extends Model
         return [
             'required_delivery_date' => 'date',
             'status' => QuotationRequestStatus::class,
+            'intake_channel' => IntakeChannel::class,
+            'import_row_count' => 'integer',
+            'unmatched_item_count' => 'integer',
         ];
     }
 
@@ -89,6 +97,24 @@ class QuotationRequest extends Model
     public function items(): HasMany
     {
         return $this->hasMany(QuotationItem::class);
+    }
+
+    /**
+     * Reference rows parsed from a customer's Excel/CSV upload.
+     *
+     * Present only while the import row data has not been deleted.
+     */
+    public function import(): HasOne
+    {
+        return $this->hasOne(QuotationRequestImport::class);
+    }
+
+    /**
+     * Whether this request originated from an Excel/CSV upload.
+     */
+    public function isExcelImport(): bool
+    {
+        return $this->intake_channel === IntakeChannel::EXCEL;
     }
 
     /**

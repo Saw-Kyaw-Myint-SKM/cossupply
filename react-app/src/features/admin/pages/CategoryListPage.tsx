@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { FiSearch } from 'react-icons/fi';
 import {
   deleteCategory,
   listCategories,
@@ -25,6 +26,14 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { TableActions } from '../../../components/ui/TableActions';
 import { MobileRecordCard, MobileRecordList } from '../../../components/admin-ui/MobileRecordList';
+import {
+  AdminFilterBackdrop,
+  AdminFilterButton,
+  AdminFilterSheetFooter,
+  AdminFilterSheetHandle,
+  adminFilterSheetClass,
+  useAdminFilterSheet,
+} from '../../../components/admin-ui/AdminFilterDialog';
 
 const PER_PAGE = 15;
 
@@ -65,6 +74,9 @@ export default function CategoryListPage() {
   const [parentId, setParentId] = useState('');
   const [sort, setSort] = useState<SortOption>('default');
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useAdminFilterSheet(filtersOpen, () => setFiltersOpen(false));
 
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -324,7 +336,40 @@ export default function CategoryListPage() {
         </Alert>
       ) : null}
 
-      <section className="rounded-lg bg-white p-4 shadow sm:p-6">
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          role="search"
+          aria-label="Search categories"
+        >
+          <input
+            id="category-search-mobile"
+            type="search"
+            aria-label="Search categories"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Name (Burmese or English)"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm placeholder:text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-primary text-white shadow-sm hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <FiSearch aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </form>
+        <AdminFilterButton
+          activeCount={[search, status, parentId].filter(Boolean).length}
+          onClick={() => setFiltersOpen(true)}
+        />
+      </div>
+
+      <AdminFilterBackdrop open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+
+      <section className={adminFilterSheetClass(filtersOpen, 'rounded-lg bg-white p-4 shadow sm:p-6')}>
+        <AdminFilterSheetHandle />
         <form
           onSubmit={handleSearchSubmit}
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:flex-nowrap lg:items-end"
@@ -410,6 +455,11 @@ export default function CategoryListPage() {
             </select>
           </div>
         </form>
+        <AdminFilterSheetFooter
+          onClose={() => setFiltersOpen(false)}
+          onClear={clearFilters}
+          activeCount={[search, status, parentId].filter(Boolean).length}
+        />
       </section>
 
       <section

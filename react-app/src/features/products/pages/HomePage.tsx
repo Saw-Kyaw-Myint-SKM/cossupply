@@ -205,6 +205,63 @@ function discountPercent(product: PublicProduct): number | null {
   return Math.round(((retail - unit) / retail) * 100);
 }
 
+/**
+ * Placeholder hero shown while the banner endpoint is still in flight. It
+ * mirrors the carousel's footprint — same shell, padding, two-column desktop
+ * layout and footer bar — so the page does not jump when the real banners
+ * arrive. The pulsing blocks follow the product skeleton's visual language.
+ */
+function HeroSkeleton() {
+  const { t } = useI18n();
+
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      className="glass-card relative overflow-hidden rounded-3xl shadow-glass ring-1 ring-black/5"
+    >
+      <span className="sr-only">{t('homeBannerLoading')}</span>
+
+      <div
+        aria-hidden="true"
+        className="relative z-10 px-5 py-8 sm:px-10 sm:py-12 lg:grid lg:min-h-[380px] lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-10 lg:px-12 lg:py-12"
+      >
+        <div className="max-w-2xl">
+          <div className="h-2.5 w-28 animate-pulse rounded-full bg-slate-200/70 motion-reduce:animate-none" />
+          <div className="mt-5 h-9 w-4/5 animate-pulse rounded-lg bg-slate-200/80 motion-reduce:animate-none sm:h-11" />
+          <div className="mt-3 h-9 w-3/5 animate-pulse rounded-lg bg-slate-200/80 motion-reduce:animate-none sm:h-11" />
+          <div className="mt-5 mb-4 h-[2px] w-14 animate-pulse rounded-full bg-primary/30 motion-reduce:animate-none" />
+          <div className="h-4 w-full max-w-xl animate-pulse rounded bg-white/80 motion-reduce:animate-none" />
+          <div className="mt-2 h-4 w-3/4 max-w-lg animate-pulse rounded bg-white/80 motion-reduce:animate-none" />
+          <div className="mt-6 h-10 w-32 animate-pulse rounded-full bg-slate-200/80 motion-reduce:animate-none" />
+        </div>
+
+        <div className="mt-8 hidden h-[340px] w-full animate-pulse rounded-2xl bg-white/65 motion-reduce:animate-none lg:mt-0 lg:block" />
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="relative z-10 flex items-center gap-4 border-t border-black/5 px-5 py-3 sm:px-8"
+      >
+        <div className="flex flex-1 items-center gap-1.5">
+          {Array.from({ length: 3 }, (_, index) => (
+            <span
+              key={index}
+              className={`h-1 flex-1 animate-pulse rounded-full motion-reduce:animate-none ${
+                index === 0 ? 'bg-primary/30' : 'bg-slate-200/80'
+              }`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="h-7 w-7 animate-pulse rounded-full bg-slate-200/70 motion-reduce:animate-none sm:h-8 sm:w-8" />
+          <span className="h-7 w-7 animate-pulse rounded-full bg-slate-200/70 motion-reduce:animate-none sm:h-8 sm:w-8" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function HomePage() {
   const { displayName, locale, t } = useI18n();
   const [categories, setCategories] = useState<PublicCategory[]>([]);
@@ -296,6 +353,10 @@ export default function HomePage() {
   }));
 
   const slides = dbSlides.length > 0 ? dbSlides : fallbackSlides;
+  // `banners` stays null only until the banner request settles, so this is the
+  // window where the hero should show its loading skeleton instead of the
+  // placeholder slides.
+  const isBannerLoading = isLoading && banners === null;
   const slideCount = slides.length;
   const activeIndex = slideCount > 0 ? slide % slideCount : 0;
   const activeSlide = slides[activeIndex];
@@ -332,7 +393,11 @@ export default function HomePage() {
   return (
     <div className="space-y-12 lg:space-y-16">
       {/* Hero carousel — admin-managed banners with their own palettes, or the
-          fallback set when the catalog has no active banner yet. */}
+          fallback set when the catalog has no active banner yet. A skeleton
+          holds the same footprint while the banner request is in flight. */}
+      {isBannerLoading ? (
+        <HeroSkeleton />
+      ) : (
       <section
         aria-roledescription="carousel"
         aria-label={t('homeCarouselLabel')}
@@ -611,6 +676,7 @@ export default function HomePage() {
           })}
         </p>
       </section>
+      )}
 
       {/* Product deals rail. */}
       <section aria-labelledby="home-products-heading" className="space-y-6">

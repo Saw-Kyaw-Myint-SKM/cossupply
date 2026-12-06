@@ -7,13 +7,9 @@
  * keeps the hit area honest on a phone.
  */
 import type { IconType } from 'react-icons';
-import {
-  FiArrowUpRight,
-  FiMail,
-  FiMessageCircle,
-  FiPhone,
-  FiSend,
-} from 'react-icons/fi';
+import { FiArrowUpRight } from 'react-icons/fi';
+import { FaEnvelope, FaPhone } from 'react-icons/fa6';
+import { SiTelegram, SiViber } from 'react-icons/si';
 import { useI18n, type TranslationKey } from '../../../lib/i18n-context';
 import {
   CONTACT_CHANNEL_ORDER,
@@ -31,25 +27,25 @@ interface ChannelVisual {
 
 const CHANNEL_VISUALS: Record<ContactChannelId, ChannelVisual> = {
   viber: {
-    Icon: FiMessageCircle,
+    Icon: SiViber,
     titleKey: 'contactViberTitle',
     bodyKey: 'contactViberBody',
     tileClass: 'bg-[#7360f2] shadow-[0_12px_24px_-14px_rgba(115,96,242,0.9)]',
   },
   telegram: {
-    Icon: FiSend,
+    Icon: SiTelegram,
     titleKey: 'contactTelegramTitle',
     bodyKey: 'contactTelegramBody',
     tileClass: 'bg-[#229ed9] shadow-[0_12px_24px_-14px_rgba(34,158,217,0.9)]',
   },
   email: {
-    Icon: FiMail,
+    Icon: FaEnvelope,
     titleKey: 'contactEmailTitle',
     bodyKey: 'contactEmailBody',
     tileClass: 'bg-emerald-500 shadow-[0_12px_24px_-14px_rgba(16,185,129,0.9)]',
   },
   phone: {
-    Icon: FiPhone,
+    Icon: FaPhone,
     titleKey: 'contactPhoneTitle',
     bodyKey: 'contactPhoneBody',
     tileClass: 'bg-primary shadow-[0_12px_24px_-14px_rgba(0,142,204,0.9)]',

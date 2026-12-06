@@ -60,13 +60,25 @@ class AdminProductTest extends TestCase
         }
     }
 
-    public function test_product_create_validates_required_fields_and_price_rules(): void
+    public function test_admin_can_create_product_without_a_photo(): void
     {
         $this->actingAsAdmin();
 
-        $this->postJson('/api/v1/admin/products', $this->validPayload())
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['photo']);
+        $response = $this->post('/api/v1/admin/products', $this->validPayload(), [
+            'Accept' => 'application/json',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.product.photo', null)
+            ->assertJsonPath('data.product.photo_url', null);
+
+        $this->assertDatabaseHas('products', ['slug' => 'plastic-chair', 'photo' => null]);
+        $this->assertEmpty(Storage::disk('public')->files('products'));
+    }
+
+    public function test_product_create_validates_required_fields_and_price_rules(): void
+    {
+        $this->actingAsAdmin();
 
         $this->postProduct(['supplier_id' => 99999])
             ->assertUnprocessable()
@@ -193,7 +205,7 @@ class AdminProductTest extends TestCase
         $this->assertDatabaseHas('product_stocks', ['stock_status' => 'LOW_STOCK']);
     }
 
-    public function test_publish_transition_validates_supplier_category_photo_and_price(): void
+    public function test_publish_transition_validates_supplier_category_and_price(): void
     {
         $this->actingAsAdmin();
 
@@ -223,11 +235,6 @@ class AdminProductTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['category_id']);
 
-        $noPhoto = Product::factory()->for($supplier)->for($category)->withPrice()->create(['photo' => '']);
-        $this->patchProductStatus($noPhoto, 'PUBLISHED')
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['photo']);
-
         $ready = Product::factory()->for($supplier)->for($category)->withPrice(['retail_price' => 5000])->create(['photo' => 'products/ready.jpg']);
 
         $this->patchProductStatus($ready, 'PUBLISHED')
@@ -237,6 +244,20 @@ class AdminProductTest extends TestCase
         $log = AuditLog::query()->where('action', 'product.status_updated')->sole();
         $this->assertSame(['status' => 'DRAFT'], $log->old_data);
         $this->assertSame(['status' => 'PUBLISHED'], $log->new_data);
+    }
+
+    public function test_product_without_a_photo_can_be_published(): void
+    {
+        $this->actingAsAdmin();
+
+        $product = Product::factory()
+            ->withPrice(['retail_price' => 5000])
+            ->create(['photo' => null]);
+
+        $this->patchProductStatus($product, 'PUBLISHED')
+            ->assertOk()
+            ->assertJsonPath('data.product.status', 'PUBLISHED')
+            ->assertJsonPath('data.product.photo_url', null);
     }
 
     public function test_supplier_deactivation_does_not_cascade_but_blocks_new_publish(): void

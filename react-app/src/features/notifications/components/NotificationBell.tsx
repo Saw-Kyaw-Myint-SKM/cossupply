@@ -18,7 +18,7 @@ import { notificationHref, type AppNotification } from '../api/notificationsApi'
 import { notificationTime } from '../lib/notificationTime';
 import { notificationVisual } from '../lib/notificationVisual';
 
-export function NotificationBell() {
+export function NotificationBell({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   const { userType } = useAuth();
   const {
     notifications,
@@ -93,7 +93,13 @@ export function NotificationBell() {
           unreadCount > 0 ? t('unreadCount', { count: unreadCount }) : t('notifications')
         }
         className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 motion-safe:transition-all ${
-          open ? 'bg-white/80 text-ink shadow-sm' : 'text-slate-600 hover:bg-white/70 hover:text-ink'
+          tone === 'dark'
+            ? open
+              ? 'bg-white/10 text-white'
+              : 'text-slate-300 hover:bg-white/10 hover:text-white'
+            : open
+              ? 'bg-white/80 text-ink shadow-sm'
+              : 'text-slate-600 hover:bg-white/70 hover:text-ink'
         }`}
       >
         <FiBell aria-hidden="true" className="h-5 w-5" />
@@ -101,7 +107,9 @@ export function NotificationBell() {
           <span
             key={unreadCount}
             aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 inline-flex min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-[1.125rem] text-white ring-2 ring-white motion-safe:animate-badge-pop"
+            className={`absolute -right-0.5 -top-0.5 inline-flex min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-[1.125rem] text-white ring-2 motion-safe:animate-badge-pop ${
+              tone === 'dark' ? 'ring-[#0a1322]' : 'ring-white'
+            }`}
           >
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>

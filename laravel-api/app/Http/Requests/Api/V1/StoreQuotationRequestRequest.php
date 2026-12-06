@@ -40,6 +40,19 @@ class StoreQuotationRequestRequest extends FormRequest
             'items.*.sku' => ['nullable', 'string', 'max:100'],
             'items.*.specification' => ['nullable', 'string', 'max:2000'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+
+            // Optional reference data from a customer's Excel/CSV upload.
+            // The file itself never reaches the server; the browser parses it.
+            'import' => ['nullable', 'array'],
+            'import.file_name' => ['required_with:import', 'string', 'max:255'],
+            'import.file_type' => ['required_with:import', 'string', Rule::in(['xlsx', 'csv'])],
+            'import.rows' => ['required_with:import', 'array', 'min:1', 'max:500'],
+            'import.rows.*.row_number' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'import.rows.*.product_name' => ['nullable', 'string', 'max:255'],
+            'import.rows.*.sku' => ['nullable', 'string', 'max:100'],
+            'import.rows.*.quantity' => ['nullable', 'integer'],
+            'import.rows.*.unit' => ['nullable', 'string', 'max:50'],
+
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:50', new PhoneNumber],
             'company_name' => ['nullable', 'string', 'max:255'],
@@ -202,6 +215,52 @@ class StoreQuotationRequestRequest extends FormRequest
                             "The quantity must be at least {$minimum} for the selected product.",
                         );
                     }
+                }
+
+                // Cart/order-list products may be included alongside file
+                // rows: catalog lines stay catalog lines, while the parsed
+                // file rows remain reference data (manual lines).
+                if (! $this->has('import')) {
+                    return;
+                }
+
+                $acceptedRows = 0;
+                $rows = $this->input('import.rows');
+
+                if (is_array($rows)) {
+                    foreach ($rows as $row) {
+                        if (! is_array($row)) {
+                            continue;
+                        }
+
+                        $name = trim((string) ($row['product_name'] ?? ''));
+                        $quantity = $row['quantity'] ?? null;
+                        $unit = trim((string) ($row['unit'] ?? ''));
+
+                        if ($name === '' || mb_strlen($name) > 255 || mb_strlen($unit) > 50) {
+                            continue;
+                        }
+
+                        if (! is_numeric($quantity) || (int) $quantity < 1) {
+                            continue;
+                        }
+
+                        $acceptedRows++;
+                    }
+                }
+
+                if ($acceptedRows === 0) {
+                    $validator->errors()->add(
+                        'import.rows',
+                        'The file does not contain any valid item rows.',
+                    );
+                }
+
+                if ($acceptedRows > 100) {
+                    $validator->errors()->add(
+                        'import.rows',
+                        'The file contains more than 100 valid item rows.',
+                    );
                 }
             },
         ];

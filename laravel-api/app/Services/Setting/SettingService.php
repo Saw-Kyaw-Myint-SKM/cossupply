@@ -31,6 +31,27 @@ class SettingService
     public const SUPPLIER_DISPLAY_HIDDEN = 'HIDDEN';
 
     /**
+     * Storefront AI support chat availability. Ships disabled; an Admin turns
+     * it on after the pre-launch checks in tasks/17-ai-support.md.
+     */
+    public const AI_SUPPORT_ENABLED_KEY = 'ai_support_enabled';
+
+    /**
+     * Daily AI support message cap. Only a super admin may change it, so a
+     * regular admin cannot remove the cost/usage safety valve.
+     */
+    public const AI_SUPPORT_DAILY_LIMIT_KEY = 'ai_support_daily_message_limit';
+
+    /**
+     * Settings whose values are restricted to the super-admin role.
+     *
+     * @var list<string>
+     */
+    public const SUPER_ADMIN_ONLY_KEYS = [
+        self::AI_SUPPORT_DAILY_LIMIT_KEY,
+    ];
+
+    /**
      * Read-through cache for the current request, so public resources can ask
      * for the same setting without repeating the query per row.
      *
@@ -62,6 +83,8 @@ class SettingService
         'require_full_payment' => ['boolean'],
         'require_receipt_number' => ['boolean'],
         'storefront_supplier_display' => ['string', 'in:CARD,NAME,HIDDEN'],
+        'ai_support_enabled' => ['boolean'],
+        'ai_support_daily_message_limit' => ['integer', 'min:1', 'max:100000'],
     ];
 
     public function __construct(
@@ -84,6 +107,14 @@ class SettingService
     public static function validationRules(string $key): array
     {
         return self::VALUE_RULES[$key] ?? ['string'];
+    }
+
+    /**
+     * Whether only a super admin may change the setting.
+     */
+    public static function isSuperAdminOnly(string $key): bool
+    {
+        return in_array($key, self::SUPER_ADMIN_ONLY_KEYS, true);
     }
 
     /**
@@ -111,6 +142,30 @@ class SettingService
             self::SUPPLIER_DISPLAY_NAME,
             self::SUPPLIER_DISPLAY_HIDDEN,
         ], true) ? $value : self::SUPPLIER_DISPLAY_CARD;
+    }
+
+    /**
+     * Whether the storefront AI support chat is enabled.
+     */
+    public function aiSupportEnabled(): bool
+    {
+        return (bool) $this->get(self::AI_SUPPORT_ENABLED_KEY, false);
+    }
+
+    /**
+     * The super-admin-configured daily AI message cap.
+     *
+     * Falls back to the environment default when the setting row is missing
+     * (for example during an incomplete deploy).
+     */
+    public function aiSupportDailyMessageLimit(): int
+    {
+        $value = (int) $this->get(
+            self::AI_SUPPORT_DAILY_LIMIT_KEY,
+            (int) config('ai_support.daily_message_limit', 30),
+        );
+
+        return max(1, $value);
     }
 
     /**

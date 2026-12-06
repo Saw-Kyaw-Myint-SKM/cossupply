@@ -51,6 +51,13 @@ describe('HomePage localization', () => {
     expect(html).not.toContain(translate('my', 'homeServiceTitleLead'));
   });
 
+  it('shows the hero loading skeleton before banner data arrives', () => {
+    const html = renderLocale('en');
+
+    expect(html).toContain(translate('en', 'homeBannerLoading'));
+    expect(html).not.toContain(translate('en', 'homeSlide1Headline'));
+  });
+
   it('keeps every home key translated in both catalogs', () => {
     const homeKeys = [
       'homeCarouselLabel',
@@ -60,6 +67,7 @@ describe('HomePage localization', () => {
       'homePreviousSlide',
       'homeNextSlide',
       'homeSlideStatus',
+      'homeBannerLoading',
       'homeSlide1Eyebrow',
       'homeSlide1Headline',
       'homeSlide1Offer',

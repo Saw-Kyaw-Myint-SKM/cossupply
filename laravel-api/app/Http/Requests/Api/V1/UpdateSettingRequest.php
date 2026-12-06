@@ -10,9 +10,16 @@ class UpdateSettingRequest extends FormRequest
 {
     /**
      * Route access is enforced by the auth:sanctum + admin middleware.
+     * Cost/usage caps are restricted to the super-admin role.
      */
     public function authorize(): bool
     {
+        $setting = $this->route('setting');
+
+        if ($setting instanceof Setting && SettingService::isSuperAdminOnly($setting->key)) {
+            return $this->user()?->isSuperAdmin() === true;
+        }
+
         return true;
     }
 

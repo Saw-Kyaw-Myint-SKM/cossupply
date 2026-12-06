@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { FiEye } from 'react-icons/fi';
+import { FiEye, FiSearch } from 'react-icons/fi';
 import {
   Alert,
   EmptyState,
@@ -26,12 +26,22 @@ import {
 } from '../../../components/catalog-ui/CatalogUi';
 import { TableActions } from '../../../components/ui/TableActions';
 import { MobileRecordCard, MobileRecordList } from '../../../components/admin-ui/MobileRecordList';
+import {
+  AdminFilterBackdrop,
+  AdminFilterButton,
+  AdminFilterSheetFooter,
+  AdminFilterSheetHandle,
+  adminFilterSheetClass,
+  useAdminFilterSheet,
+} from '../../../components/admin-ui/AdminFilterDialog';
 import type { PaginationMeta } from '../../../api/query';
 import { useAuth } from '../../../lib/auth-context';
+import { useI18n } from '../../../lib/i18n-context';
 import {
   QUOTATION_REQUEST_STATUSES,
   listAdminQuotationRequests,
   type AdminQuotationRequestSummary,
+  type QuotationIntakeChannel,
   type QuotationRequestStatus,
 } from '../api/quotationAdminApi';
 
@@ -42,8 +52,15 @@ const iconLinkClass =
 
 type AssignmentFilter = '' | 'unassigned' | 'mine';
 
-export default function QuotationRequestListPage() {
+export default function QuotationRequestListPage({
+  intake = '',
+}: {
+  /** When set, the queue is locked to one intake channel (Excel page). */
+  intake?: QuotationIntakeChannel | '';
+}) {
   const { admin } = useAuth();
+  const { t } = useI18n();
+  const isExcelPage = intake === 'excel';
 
   const [requests, setRequests] = useState<AdminQuotationRequestSummary[] | null>(null);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
@@ -55,7 +72,11 @@ export default function QuotationRequestListPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<QuotationRequestStatus | ''>('');
   const [assignment, setAssignment] = useState<AssignmentFilter>('');
+  const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useAdminFilterSheet(filtersOpen, () => setFiltersOpen(false));
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +89,8 @@ export default function QuotationRequestListPage() {
         page,
         per_page: PER_PAGE,
         status: status || undefined,
+        intake: intake || undefined,
+        needs_review: needsReviewOnly || undefined,
         search: search || undefined,
         assigned_admin_id:
           assignment === 'mine' && admin ? admin.id : undefined,
@@ -99,7 +122,7 @@ export default function QuotationRequestListPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, status, assignment, search, admin, reloadToken]);
+  }, [page, status, intake, needsReviewOnly, assignment, search, admin, reloadToken]);
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -112,21 +135,33 @@ export default function QuotationRequestListPage() {
     setSearch('');
     setStatus('');
     setAssignment('');
+    setNeedsReviewOnly(false);
     setPage(1);
   };
 
-  const hasFilters = search !== '' || status !== '' || assignment !== '';
+  const hasFilters =
+    search !== '' || status !== '' || assignment !== '' || needsReviewOnly;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Quotation requests"
-        description="Process customer requests, contact suppliers, and send versioned final quotations."
+        title={isExcelPage ? t('excelUploads') : 'Quotation requests'}
+        description={
+          isExcelPage
+            ? t('excelUploadsDescription')
+            : 'Process customer requests, contact suppliers, and send versioned final quotations.'
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Link to="/admin/quotation-requests/new" className={primaryButtonClass}>
-              New quotation request
-            </Link>
+            {isExcelPage ? (
+              <Link to="/admin/quotation-requests" className={secondaryButtonClass}>
+                {t('quotations')}
+              </Link>
+            ) : (
+              <Link to="/admin/quotation-requests/new" className={primaryButtonClass}>
+                New quotation request
+              </Link>
+            )}
             <Link to="/admin/dashboard" className={secondaryButtonClass}>
               Admin dashboard
             </Link>
@@ -153,7 +188,41 @@ export default function QuotationRequestListPage() {
         </Alert>
       ) : null}
 
-      <section className="rounded-lg border border-rule bg-plate p-4">
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
+        <form
+          onSubmit={submitSearch}
+          className="flex min-w-0 flex-1 items-center gap-2"
+          role="search"
+          aria-label="Search quotation requests"
+        >
+          <input
+            id="quotation-search-mobile"
+            type="search"
+            aria-label="Search quotation requests"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Number, customer, phone, email, file"
+            maxLength={100}
+            className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm placeholder:text-subtle focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-primary text-white shadow-sm hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <FiSearch aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </form>
+        <AdminFilterButton
+          activeCount={[search, status, assignment, needsReviewOnly].filter(Boolean).length}
+          onClick={() => setFiltersOpen(true)}
+        />
+      </div>
+
+      <AdminFilterBackdrop open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+
+      <section className={adminFilterSheetClass(filtersOpen, 'rounded-lg border border-rule bg-plate p-4')}>
+        <AdminFilterSheetHandle />
         <form onSubmit={submitSearch} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px_auto]">
           <div>
             <label htmlFor="quotation-search" className="block text-sm font-medium text-gray-900">
@@ -164,7 +233,7 @@ export default function QuotationRequestListPage() {
               type="search"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Number, customer, phone, email"
+              placeholder="Number, customer, phone, email, file"
               maxLength={100}
               className={`${inputClass(false)} mt-1`}
             />
@@ -211,6 +280,23 @@ export default function QuotationRequestListPage() {
             </select>
           </div>
 
+          {isExcelPage ? (
+            <div className="flex items-end">
+              <label className="flex min-h-10 items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={needsReviewOnly}
+                  onChange={(event) => {
+                    setNeedsReviewOnly(event.target.checked);
+                    setPage(1);
+                  }}
+                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-accent"
+                />
+                {t('needsCatalogReview')}
+              </label>
+            </div>
+          ) : null}
+
           <div className="flex items-end gap-2">
             <button type="submit" className={primaryButtonClass}>
               Filter
@@ -222,17 +308,30 @@ export default function QuotationRequestListPage() {
             ) : null}
           </div>
         </form>
+        <AdminFilterSheetFooter
+          onClose={() => setFiltersOpen(false)}
+          onClear={clearFilters}
+          activeCount={[search, status, assignment, needsReviewOnly].filter(Boolean).length}
+        />
       </section>
 
       {loading ? (
         <LoadingPanel label="Loading quotation requests" />
       ) : requests && requests.length === 0 ? (
         <EmptyState
-          title={hasFilters ? 'No requests match these filters' : 'No quotation requests yet'}
+          title={
+            hasFilters
+              ? 'No requests match these filters'
+              : isExcelPage
+                ? t('excelNoUploads')
+                : 'No quotation requests yet'
+          }
           hint={
             hasFilters
               ? 'Try a different status, assignment, or search term.'
-              : 'Customer requests and admin-compiled requests will appear here.'
+              : isExcelPage
+                ? t('excelNoUploadsHint')
+                : 'Customer requests and admin-compiled requests will appear here.'
           }
         />
       ) : requests ? (
@@ -244,8 +343,11 @@ export default function QuotationRequestListPage() {
                   <tr>
                     <th className="px-4 py-3">Number</th>
                     <th className="px-4 py-3">Customer</th>
+                    {isExcelPage ? <th className="px-4 py-3">{t('excelFile')}</th> : null}
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Items</th>
+                    {isExcelPage ? <th className="px-4 py-3">{t('excelRows')}</th> : null}
+                    {isExcelPage ? <th className="px-4 py-3">{t('review')}</th> : null}
                     <th className="px-4 py-3">Assigned</th>
                     <th className="px-4 py-3">Received</th>
                     <th className="w-24 px-4 py-3 text-right">Open</th>
@@ -268,13 +370,55 @@ export default function QuotationRequestListPage() {
                             Admin-created
                           </p>
                         ) : null}
+                        {request.intake_channel === 'excel' ? (
+                          <p className="mt-1 inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-inset ring-sky-200">
+                            {t('excelUploadSourceBadge')}
+                          </p>
+                        ) : null}
+                        {request.import_data_deleted ? (
+                          <p className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                            {t('excelUploadDataDeleted')}
+                          </p>
+                        ) : null}
                       </td>
+                      {isExcelPage ? (
+                        <td className="max-w-56 px-4 py-3 text-gray-700">
+                          <span className="block break-words">
+                            {request.source_file_name ?? '—'}
+                          </span>
+                          {request.import_data_deleted ? (
+                            <span className="mt-1 block text-[11px] text-amber-800">
+                              {t('excelUploadDataDeleted')}
+                            </span>
+                          ) : null}
+                        </td>
+                      ) : null}
                       <td className="px-4 py-3">
                         <StatusBadge status={request.status} />
                       </td>
                       <td className="px-4 py-3 tabular-nums text-gray-700">
                         {request.item_count ?? 0}
                       </td>
+                      {isExcelPage ? (
+                        <td className="px-4 py-3 text-gray-700">
+                          {request.import?.accepted_row_count ?? '—'}
+                          <span className="text-xs text-gray-500">
+                            {' / '}
+                            {request.import?.parsed_row_count ?? request.import_row_count ?? '—'}
+                          </span>
+                        </td>
+                      ) : null}
+                      {isExcelPage ? (
+                        <td className="px-4 py-3">
+                          {request.unmatched_item_count > 0 ? (
+                            <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                              {t('needsReviewCount', { count: request.unmatched_item_count })}
+                            </span>
+                          ) : (
+                            <span className="text-gray-400">—</span>
+                          )}
+                        </td>
+                      ) : null}
                       <td className="px-4 py-3 text-gray-700">
                         {request.assigned_admin?.name ?? (
                           <span className="text-amber-800">Unassigned</span>
@@ -327,11 +471,47 @@ export default function QuotationRequestListPage() {
                         Admin-created
                       </span>
                     ) : null}
+                    {request.intake_channel === 'excel' ? (
+                      <span className="mt-1 inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-inset ring-sky-200">
+                        {t('excelUploadSourceBadge')}
+                      </span>
+                    ) : null}
+                    {isExcelPage && request.source_file_name ? (
+                      <span className="block break-words text-gray-700">
+                        {request.source_file_name}
+                      </span>
+                    ) : null}
+                    {request.import_data_deleted ? (
+                      <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                        {t('excelUploadDataDeleted')}
+                      </span>
+                    ) : null}
+                    {request.unmatched_item_count > 0 ? (
+                      <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                        {t('needsReviewCount', { count: request.unmatched_item_count })}
+                      </span>
+                    ) : null}
                   </>
                 }
                 badges={<StatusBadge status={request.status} />}
                 meta={[
                   { label: 'Items', value: request.item_count ?? 0 },
+                  ...(isExcelPage
+                    ? [{
+                        label: t('excelRows'),
+                        value: `${request.import?.accepted_row_count ?? '—'} / ${
+                          request.import?.parsed_row_count ?? request.import_row_count ?? '—'
+                        }`,
+                      }]
+                    : []),
+                  ...(isExcelPage
+                    ? [{
+                        label: t('review'),
+                        value: request.unmatched_item_count > 0
+                          ? t('needsReviewCount', { count: request.unmatched_item_count })
+                          : '—',
+                      }]
+                    : []),
                   {
                     label: 'Assigned',
                     value: request.assigned_admin?.name ?? (

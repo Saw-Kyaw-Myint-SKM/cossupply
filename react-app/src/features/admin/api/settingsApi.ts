@@ -19,6 +19,8 @@ export interface Setting {
   label: string;
   description: string | null;
   is_public: boolean;
+  /** Only a super admin may change this setting. */
+  super_admin_only: boolean;
   updated_at: string | null;
 }
 
