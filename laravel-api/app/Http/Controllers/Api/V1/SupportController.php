@@ -13,6 +13,7 @@ use App\Services\Support\SupportLimitException;
 use App\Services\Support\SupportPageContext;
 use App\Services\Support\SupportRetentionService;
 use App\Services\Support\SupportSessionService;
+use App\Services\Support\SupportUnavailableException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -108,6 +109,8 @@ class SupportController extends Controller
             );
         } catch (SupportLimitException $exception) {
             return $this->supportError('limit_reached', 429, $exception->reason);
+        } catch (SupportUnavailableException) {
+            return $this->supportError('provider_unavailable', 503);
         }
 
         $payload['session_token'] = $resolved['token'];

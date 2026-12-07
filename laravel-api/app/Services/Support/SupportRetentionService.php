@@ -4,6 +4,7 @@ namespace App\Services\Support;
 
 use App\Models\SupportConversation;
 use App\Models\SupportUsageDaily;
+use App\Models\SupportVisitor;
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
@@ -50,6 +51,15 @@ class SupportRetentionService
             ->where('updated_at', '<', $cutoff)
             ->limit($limit)
             ->delete();
+
+        // The failed-prompt hint is user text; it must not outlive the
+        // retention window just because the visitor row is reused.
+        SupportVisitor::query()
+            ->where('last_failed_at', '<', $cutoff)
+            ->update([
+                'last_failed_message' => null,
+                'last_failed_at' => null,
+            ]);
 
         $usageDays = SupportUsageDaily::query()
             ->where('date', '<', $cutoff->toDateString())

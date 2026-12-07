@@ -78,6 +78,38 @@ class SupportConversationService
     }
 
     /**
+     * Remember a prompt the provider could not answer. This is not a model
+     * refusal, so it must not escalate the conversation to a human handoff.
+     */
+    public function recordProviderFailure(SupportVisitor $visitor, ?SupportConversation $conversation, string $message): void
+    {
+        $visitor->forceFill([
+            'last_failed_message' => mb_substr($message, 0, 1000),
+            'last_failed_at' => now(),
+        ])->save();
+
+        $conversation?->forceFill([
+            'last_outcome' => 'provider_error',
+            'last_activity_at' => now(),
+        ])->save();
+    }
+
+    /**
+     * Clear the remembered prompt after any successful turn.
+     */
+    public function clearProviderFailure(SupportVisitor $visitor): void
+    {
+        if ($visitor->last_failed_message === null && $visitor->last_failed_at === null) {
+            return;
+        }
+
+        $visitor->forceFill([
+            'last_failed_message' => null,
+            'last_failed_at' => null,
+        ])->save();
+    }
+
+    /**
      * Close the visitor's open conversation so the next message starts fresh.
      */
     public function closeOpen(SupportVisitor $visitor): void
@@ -86,5 +118,7 @@ class SupportConversationService
             ->where('visitor_id', $visitor->id)
             ->whereNull('closed_at')
             ->update(['closed_at' => now()]);
+
+        $this->clearProviderFailure($visitor);
     }
 }

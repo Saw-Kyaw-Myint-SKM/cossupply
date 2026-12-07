@@ -117,8 +117,6 @@ class SearchProducts implements Tool
                         ->orWhere('model', 'like', $like)
                         ->orWhere('size', 'like', $like)
                         ->orWhere('color', 'like', $like)
-                        ->orWhere('unit', 'like', $like)
-                        ->orWhere('package_size', 'like', $like)
                         ->orWhere('description', 'like', $like)
                         ->orWhere('specification', 'like', $like)
                         ->orWhereHas('category', function ($categoryQuery) use ($like): void {
@@ -247,7 +245,7 @@ class SearchProducts implements Tool
                 || in_array($normalized, $valueNormalized, true)
                 || in_array($keyNormalized, $tokens, true)
                 || array_intersect($valueNormalized, $tokens) !== []
-                || (mb_strlen($keyNormalized) >= 2 && str_contains($normalized, $keyNormalized));
+                || $this->containsNonAsciiTerm($normalized, $valueNormalized);
 
             if (! $matches) {
                 continue;
@@ -285,7 +283,8 @@ class SearchProducts implements Tool
             $matchesKey = $normalized === $keyNormalized
                 || in_array($keyNormalized, $tokens, true);
             $matchesValue = in_array($normalized, $valueNormalized, true)
-                || array_intersect($valueNormalized, $tokens) !== [];
+                || array_intersect($valueNormalized, $tokens) !== []
+                || $this->containsNonAsciiTerm($normalized, $valueNormalized);
 
             if (! $matchesKey && ! $matchesValue) {
                 continue;
@@ -299,12 +298,41 @@ class SearchProducts implements Tool
         }
 
         foreach ($tokens as $token) {
-            if (preg_match('/\d/u', $token) === 1) {
+            // Only model/size codes such as "a4" or "mdl0007". A bare quantity
+            // such as "10" must not become a product term: it matches unit and
+            // package-size fields and returns unrelated items.
+            if (preg_match('/\p{L}/u', $token) === 1 && preg_match('/\d/u', $token) === 1) {
                 $terms[] = $token;
             }
         }
 
         return array_values(array_unique(array_filter($terms)));
+    }
+
+    /**
+     * Match a Myanmar/other non-ASCII alias inside an unsegmented sentence.
+     * Latin terms keep token matching so a short key like "pot" cannot match
+     * an unrelated word such as "laptop".
+     *
+     * @param  array<int, string>  $needles
+     */
+    private function containsNonAsciiTerm(string $haystack, array $needles): bool
+    {
+        foreach ($needles as $needle) {
+            if (mb_strlen($needle) < 2) {
+                continue;
+            }
+
+            if (preg_match('/[^\x00-\x7F]/u', $needle) !== 1) {
+                continue;
+            }
+
+            if (str_contains($haystack, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

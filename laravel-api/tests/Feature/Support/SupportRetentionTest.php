@@ -37,6 +37,29 @@ class SupportRetentionTest extends TestCase
         $this->assertDatabaseHas('support_conversations', ['conversation_id' => $newId]);
     }
 
+    public function test_purge_clears_a_stale_failed_prompt_hint(): void
+    {
+        $old = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('old-failed'),
+            'locale' => 'en',
+            'last_failed_message' => 'old prompt',
+            'last_failed_at' => now()->subDays(100),
+        ]);
+
+        $fresh = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('fresh-failed'),
+            'locale' => 'en',
+            'last_failed_message' => 'fresh prompt',
+            'last_failed_at' => now()->subDay(),
+        ]);
+
+        $this->artisan('support:purge', ['--days' => 90])->assertSuccessful();
+
+        $this->assertNull($old->refresh()->last_failed_message);
+        $this->assertNull($old->last_failed_at);
+        $this->assertSame('fresh prompt', $fresh->refresh()->last_failed_message);
+    }
+
     /**
      * @return string The SDK conversation id.
      */

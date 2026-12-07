@@ -17,11 +17,17 @@ return [
 
     'model' => env('AI_SUPPORT_MODEL', 'deepseek-flash'),
 
-    'timeout' => (int) env('AI_SUPPORT_TIMEOUT', 30),
+    'timeout' => (int) env('AI_SUPPORT_TIMEOUT', 45),
 
-    'max_tokens' => (int) env('AI_SUPPORT_MAX_TOKENS', 400),
+    /*
+    | The AI SDK does not expose per-provider Guzzle options yet, so this
+    | connection timeout is applied globally to the HTTP client.
+    */
+    'connect_timeout' => (int) env('AI_SUPPORT_CONNECT_TIMEOUT', 20),
 
-    'max_steps' => (int) env('AI_SUPPORT_MAX_STEPS', 3),
+    'max_tokens' => (int) env('AI_SUPPORT_MAX_TOKENS', 600),
+
+    'max_steps' => (int) env('AI_SUPPORT_MAX_STEPS', 4),
 
     'monthly_budget_usd' => (float) env('AI_SUPPORT_MONTHLY_BUDGET_USD', 2.00),
 
@@ -59,7 +65,7 @@ return [
         'cartridge' => ['တိုနာကာထရစ်'],
         'pot' => ['အိုးကြီး'],
         'paper' => ['စက္ကူ'],
-        'stapler' => ['စတီးပလာ'],
+        'stapler' => ['စတီးပလာ', 'စတေးပလာ', 'တစ်ရူး'],
     ],
 
     /*

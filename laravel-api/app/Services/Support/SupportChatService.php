@@ -32,6 +32,7 @@ class SupportChatService
      * @return array<string, mixed>
      *
      * @throws SupportLimitException
+     * @throws SupportUnavailableException
      */
     public function send(SupportVisitor $visitor, ?Customer $customer, string $message, string $locale, ?array $page = null): array
     {
@@ -43,7 +44,13 @@ class SupportChatService
             throw new SupportLimitException($blocked);
         }
 
-        $agent = new SupportAgent($visitor, $customer, $locale, $page);
+        $agent = new SupportAgent(
+            $visitor,
+            $customer,
+            $locale,
+            $page,
+            $visitor->last_failed_message,
+        );
 
         try {
             $response = $agent
@@ -52,18 +59,13 @@ class SupportChatService
         } catch (Throwable $exception) {
             report($exception);
 
-            if ($conversation !== null) {
-                $conversation = $this->conversations->record($conversation, 'handoff');
-            }
+            // The SDK does not store a turn that dies before its first step.
+            // Remember the prompt so a short follow-up ("why?") still refers
+            // to the right question, and return a retryable error instead of
+            // pretending this was a human handoff.
+            $this->conversations->recordProviderFailure($visitor, $conversation, $message);
 
-            return [
-                'conversation_id' => $conversation?->conversation_id,
-                'outcome' => 'handoff',
-                'answer' => $this->fallbackAnswer($locale),
-                'products' => [],
-                'handoff' => ['reason' => 'provider_error'],
-                'remaining_messages' => $this->remaining(),
-            ];
+            throw new SupportUnavailableException;
         }
 
         $conversationId = $response->conversationId ?? (string) Str::uuid();
@@ -75,6 +77,7 @@ class SupportChatService
         [$outcome, $answer, $handoffReason, $productIds] = $this->readStructuredResponse($response, $locale);
 
         $conversation = $this->conversations->record($conversation, $outcome);
+        $this->conversations->clearProviderFailure($visitor);
 
         $this->costGuard->record($response->usage);
 

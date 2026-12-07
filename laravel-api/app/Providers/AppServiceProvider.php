@@ -7,6 +7,7 @@ use App\Services\Setting\SettingService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -29,6 +30,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The AI SDK cannot set a per-provider connect timeout yet, and
+        // Laravel's default is 10 seconds. A slow provider handshake was
+        // surfacing as a user-facing "cannot answer" fallback.
+        Http::globalOptions([
+            'connect_timeout' => max(1, (int) config('ai_support.connect_timeout', 20)),
+        ]);
+
         // Task 12: credential endpoints are rate limited per identity + IP so
         // password guessing is bounded without locking out unrelated users
         // behind the same shared connection.

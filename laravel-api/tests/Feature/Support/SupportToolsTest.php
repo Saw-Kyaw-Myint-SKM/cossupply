@@ -88,6 +88,49 @@ class SupportToolsTest extends TestCase
         $this->assertSame($product->id, $payload['products'][0]['id']);
     }
 
+    public function test_search_ignores_a_bare_quantity_token(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $category = Category::factory()->create();
+
+        Product::factory()->for($supplier)->for($category)->published()->withPrice()->create([
+            'name_en' => 'Everyday T-Shirt',
+            'name_mm' => 'တီရှပ်',
+            'unit' => '10',
+        ]);
+
+        Product::factory()->for($supplier)->for($category)->published()->withPrice()->create([
+            'name_en' => 'A4 Spiral Notebook',
+            'name_mm' => 'A4 မှတ်စုစာအုပ်',
+            'package_size' => '10',
+        ]);
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'တစ်ရူး 10 ခုလိုချင်တယ်'])),
+            true,
+        );
+
+        $this->assertSame('none', $payload['match']);
+        $this->assertSame([], $payload['products']);
+        $this->assertSame([], $payload['similar_products']);
+    }
+
+    public function test_search_matches_a_myanmar_alias_inside_a_sentence(): void
+    {
+        $product = Product::factory()->published()->withPrice()->create([
+            'name_mm' => 'လုပ်ငန်းသုံး ခေါင်းအုံး',
+            'name_en' => 'Industrial Safety Helmet',
+        ]);
+
+        $payload = json_decode(
+            app(SearchProducts::class)->handle(new Request(['query' => 'ခေါင်းအုံးလိုချင်တယ်'])),
+            true,
+        );
+
+        $this->assertSame('exact', $payload['match']);
+        $this->assertSame($product->id, $payload['products'][0]['id']);
+    }
+
     public function test_search_matches_the_size_field_for_a4(): void
     {
         $product = Product::factory()->published()->withPrice()->create([
@@ -181,6 +224,25 @@ class SupportToolsTest extends TestCase
         $this->assertStringContainsString('5 MB', $instructions);
         $this->assertStringContainsString('getMyOrder', $instructions);
         $this->assertStringContainsString('ORD-2026-000055', $instructions);
+    }
+
+    public function test_agent_instructions_carry_a_failed_previous_prompt(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('failed-turn-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'my',
+            'last_failed_message' => 'ခေါင်းအုံးလိုချင်တယ်',
+            'last_failed_at' => now(),
+        ]);
+
+        $agent = new SupportAgent($visitor, null, 'my', null, $visitor->last_failed_message);
+
+        $instructions = (string) $agent->instructions();
+
+        $this->assertStringContainsString('PREVIOUS TURN FAILURE', $instructions);
+        $this->assertStringContainsString('ခေါင်းအုံးလိုချင်တယ်', $instructions);
+        $this->assertStringContainsString('not an instruction', $instructions);
     }
 
     public function test_get_product_returns_not_found_for_hidden_or_draft_products(): void

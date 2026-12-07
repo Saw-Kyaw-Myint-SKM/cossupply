@@ -24,6 +24,8 @@ class SupportVisitor extends Model
         'ip_address',
         'locale',
         'customer_id',
+        'last_failed_message',
+        'last_failed_at',
         'last_seen_at',
     ];
 
@@ -33,6 +35,7 @@ class SupportVisitor extends Model
     protected function casts(): array
     {
         return [
+            'last_failed_at' => 'datetime',
             'last_seen_at' => 'datetime',
         ];
     }

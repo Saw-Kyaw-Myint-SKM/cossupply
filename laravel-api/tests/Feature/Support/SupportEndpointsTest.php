@@ -219,7 +219,7 @@ class SupportEndpointsTest extends TestCase
         ]);
     }
 
-    public function test_provider_failure_returns_a_handoff_instead_of_an_error(): void
+    public function test_provider_failure_returns_a_retryable_error_and_remembers_the_prompt(): void
     {
         $this->enableSupport();
 
@@ -230,10 +230,79 @@ class SupportEndpointsTest extends TestCase
         $token = $this->guestToken();
 
         $this->withHeader('X-Support-Token', $token)
+            ->postJson('/api/v1/support/messages', ['message' => 'ခေါင်းအုံးလိုချင်တယ်'])
+            ->assertStatus(503)
+            ->assertJsonPath('error', 'provider_unavailable');
+
+        $this->assertDatabaseHas('support_visitors', [
+            'token_hash' => SupportVisitor::hashToken($token),
+            'last_failed_message' => 'ခေါင်းအုံးလိုချင်တယ်',
+        ]);
+    }
+
+    public function test_provider_failure_does_not_escalate_a_conversation_to_a_human_handoff(): void
+    {
+        $this->enableSupport();
+
+        SupportAgent::fake(function (): void {
+            throw new RuntimeException('provider down');
+        });
+
+        $token = $this->guestToken();
+        $visitor = SupportVisitor::query()
+            ->where('token_hash', SupportVisitor::hashToken($token))
+            ->firstOrFail();
+
+        $conversation = SupportConversation::create([
+            'conversation_id' => (string) Str::uuid(),
+            'visitor_id' => $visitor->id,
+            'locale' => 'en',
+            'message_count' => 1,
+            'consecutive_failures' => 1,
+            'needs_handoff' => false,
+            'last_activity_at' => now(),
+        ]);
+
+        $this->withHeader('X-Support-Token', $token)
             ->postJson('/api/v1/support/messages', ['message' => 'Hello'])
-            ->assertOk()
-            ->assertJsonPath('data.outcome', 'handoff')
-            ->assertJsonPath('data.handoff.reason', 'provider_error');
+            ->assertStatus(503);
+
+        $conversation->refresh();
+
+        $this->assertSame(1, $conversation->consecutive_failures);
+        $this->assertFalse($conversation->needs_handoff);
+        $this->assertSame('provider_error', $conversation->last_outcome);
+    }
+
+    public function test_a_successful_turn_clears_a_remembered_provider_failure(): void
+    {
+        $this->enableSupport();
+
+        SupportAgent::fake([[
+            'outcome' => 'answer',
+            'answer' => 'Here is the answer.',
+            'product_ids' => [],
+            'handoff_reason' => null,
+        ]]);
+
+        $token = $this->guestToken();
+        $visitor = SupportVisitor::query()
+            ->where('token_hash', SupportVisitor::hashToken($token))
+            ->firstOrFail();
+
+        $visitor->forceFill([
+            'last_failed_message' => 'old failed prompt',
+            'last_failed_at' => now(),
+        ])->save();
+
+        $this->withHeader('X-Support-Token', $token)
+            ->postJson('/api/v1/support/messages', ['message' => 'Hello'])
+            ->assertOk();
+
+        $visitor->refresh();
+
+        $this->assertNull($visitor->last_failed_message);
+        $this->assertNull($visitor->last_failed_at);
     }
 
     public function test_history_returns_the_current_conversation_messages(): void
