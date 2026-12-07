@@ -21,7 +21,7 @@ class GetProduct implements Tool
     public function description(): Stringable|string
     {
         return 'Get one published CoSupply product by id: specification, size, unit, '
-            .'indicative price, MOQ and stock status.';
+            .'this week\'s confirmed display price, MOQ and stock status.';
     }
 
     public function handle(Request $request): Stringable|string

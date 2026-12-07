@@ -221,6 +221,7 @@ export function AppLayout() {
                     onLogout={handleLogout}
                     className="hidden md:block"
                     nameClassName="max-w-[130px] truncate text-sm font-semibold text-gray-900 lg:hidden xl:inline"
+                    profileTo={userType === 'admin' ? null : '/profile'}
                   />
                   <span
                     aria-hidden="true"

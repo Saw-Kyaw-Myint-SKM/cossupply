@@ -402,7 +402,7 @@ export default function ProductDetailPage() {
 
               <div className="mt-2.5 rounded-lg bg-primary-light/40 px-3 py-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">
-                  Reference price
+                  {t('confirmedPrice')}
                 </p>
                 <div className="mt-0.5">
                   <PriceBlock price={activePrice} showValidity />

@@ -456,7 +456,7 @@ export const router = createBrowserRouter([
       {
         path: 'login',
         element: (
-          <GuestRoute redirectPath="/dashboard">
+          <GuestRoute>
             <Suspense fallback={<PageLoader />}>
               <LoginPage />
             </Suspense>
@@ -466,7 +466,7 @@ export const router = createBrowserRouter([
       {
         path: 'register',
         element: (
-          <GuestRoute redirectPath="/dashboard">
+          <GuestRoute>
             <Suspense fallback={<PageLoader />}>
               <RegisterPage />
             </Suspense>
@@ -478,7 +478,7 @@ export const router = createBrowserRouter([
       {
         path: 'admin/login',
         element: (
-          <GuestRoute redirectPath="/admin/dashboard">
+          <GuestRoute>
             <Suspense fallback={<PageLoader />}>
               <AdminLoginPage />
             </Suspense>

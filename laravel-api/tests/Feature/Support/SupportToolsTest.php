@@ -224,6 +224,8 @@ class SupportToolsTest extends TestCase
         $this->assertStringContainsString('5 MB', $instructions);
         $this->assertStringContainsString('getMyOrder', $instructions);
         $this->assertStringContainsString('ORD-2026-000055', $instructions);
+        $this->assertStringContainsString("this week's confirmed prices", $instructions);
+        $this->assertStringNotContainsString('Display prices and stock status are indicative', $instructions);
     }
 
     public function test_agent_instructions_carry_a_failed_previous_prompt(): void

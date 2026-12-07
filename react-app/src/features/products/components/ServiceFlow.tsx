@@ -1,9 +1,9 @@
 /**
  * "ဝန်ဆောင်မှု လုပ်ငန်းစဉ်" — the service band on the storefront home page.
  *
- * CoSupply is quotation-first: the customer builds an order list, the team
- * confirms price and stock with each supplier, and one final quotation comes
- * back. The four steps are a real sequence, so the numerals carry meaning and
+ * CoSupply is quotation-first: the customer builds an order list from this
+ * week's confirmed prices, the team confirms availability with each supplier,
+ * and one final quotation comes back. The four steps are a real sequence, so the numerals carry meaning and
  * sit on one continuous rail instead of reading as four unrelated cards.
  *
  * The copy follows the selected locale and the step numerals use the locale's

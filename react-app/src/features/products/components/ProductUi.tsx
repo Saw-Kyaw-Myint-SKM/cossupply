@@ -130,8 +130,9 @@ export function StockLine({
 }
 
 /**
- * The display price with the mandatory non-final label
- * (LogicFlow §4: display price is never the final price).
+ * The display price with its validity label. The displayed price is this
+ * week's confirmed price; delivery and service fees are added in the
+ * quotation.
  */
 export function PriceBlock({
   price,

@@ -14,6 +14,11 @@ interface AccountMenuProps {
    * hide the name until `xl` instead of letting the header overflow.
    */
   nameClassName?: string;
+  /**
+   * Destination for the "Profile" menu item. `null` hides the item entirely:
+   * admins have no customer profile, and `/profile` is a customer-only route.
+   */
+  profileTo?: string | null;
 }
 
 /**
@@ -27,6 +32,7 @@ export function AccountMenu({
   onLogout,
   className = '',
   nameClassName = 'max-w-[130px] truncate text-sm font-semibold text-gray-900',
+  profileTo = '/profile',
 }: AccountMenuProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -121,15 +127,17 @@ export function AccountMenu({
           </div>
 
           <div className="mt-1">
-            <Link
-              to="/profile"
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-ink hover:bg-accent-soft focus:outline-none focus-visible:bg-accent-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-safe:transition-colors"
-            >
-              <FiUser aria-hidden="true" className="h-4 w-4 text-gray-500" />
-              {t('profile')}
-            </Link>
+            {profileTo ? (
+              <Link
+                to={profileTo}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-ink hover:bg-accent-soft focus:outline-none focus-visible:bg-accent-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-safe:transition-colors"
+              >
+                <FiUser aria-hidden="true" className="h-4 w-4 text-gray-500" />
+                {t('profile')}
+              </Link>
+            ) : null}
             <button
               type="button"
               role="menuitem"

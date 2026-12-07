@@ -41,7 +41,7 @@ export interface CartItem {
   supplier_id: number;
   supplier_name: string | null;
   category_name: string | null;
-  /** Snapshot of the display price; never treated as the final price. */
+  /** Snapshot of this week's confirmed display price. */
   unit_price: number;
   minimum_order_quantity: number;
   /** null when the product has no stock row (treated as available). */
@@ -287,7 +287,7 @@ export function cartUnitCount(items: CartItem[]): number {
   return items.reduce((total, item) => total + item.quantity, 0);
 }
 
-/** Cart totals are indicative only; the server recomputes every quotation. */
+/** Cart totals are recomputed by the server; displayed prices are this week's confirmed prices. */
 export function cartSubtotal(items: CartItem[]): number {
   return items.reduce((total, item) => total + item.unit_price * item.quantity, 0);
 }

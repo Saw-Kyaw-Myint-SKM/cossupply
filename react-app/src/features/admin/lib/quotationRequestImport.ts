@@ -4,7 +4,7 @@
  * Accepted row shapes (comma, tab or semicolon separated):
  *   name
  *   name, quantity
- *   name, quantity, indicative unit price
+ *   name, quantity, display unit price
  *
  * The first column may be a product name or a SKU. Quoted values and numbers
  * with thousands separators are supported. Matching against the catalog is

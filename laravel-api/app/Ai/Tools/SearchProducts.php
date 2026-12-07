@@ -23,7 +23,7 @@ class SearchProducts implements Tool
     public function description(): Stringable|string
     {
         return 'Search published CoSupply products by name, brand, model, SKU, size or category. '
-            .'Returns at most five exact products with the indicative display price, MOQ and stock status. '
+            .'Returns at most five exact products with this week\'s confirmed display price, MOQ and stock status. '
             .'When no product matches, similar_products lists alternatives of the same product type.';
     }
 

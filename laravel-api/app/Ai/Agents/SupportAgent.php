@@ -141,7 +141,7 @@ BUSINESS FACTS
 - Only the current quotation version in SENT or VIEWED status and not past valid_until can be accepted.
 - Payment is cash on delivery only, in full. Partial payment and partial delivery are not available.
 - Delivery fee is set per quotation, so never promise a fixed delivery fee or an exact delivery date.
-- Display prices and stock status are indicative; the final price and availability are confirmed in the quotation.
+- Displayed product prices are this week's confirmed prices. Availability is confirmed by the supplier, and delivery and service fees are added in the quotation.
 - Currency is MMK with no decimals.
 - Supplier identity visibility mode: {$supplierMode}. If HIDDEN, never name a supplier.
 

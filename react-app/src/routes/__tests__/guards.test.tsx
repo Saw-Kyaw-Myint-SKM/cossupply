@@ -21,7 +21,13 @@ vi.mock('../../lib/auth-context', () => ({
   useAuth: () => authState,
 }));
 
-import { AdminProtectedRoute, AuthenticatedRoute, CustomerProtectedRoute, GuestRoute } from '../guards';
+import {
+  AdminProtectedRoute,
+  AuthenticatedRoute,
+  CustomerProtectedRoute,
+  GuestRoute,
+  homePathForRole,
+} from '../guards';
 
 const CHILD = 'protected-content';
 
@@ -93,23 +99,21 @@ describe('AuthenticatedRoute', () => {
 
 describe('GuestRoute', () => {
   it('renders auth pages for guests', () => {
-    expect(
-      render(
-        <GuestRoute redirectPath="/dashboard">{CHILD}</GuestRoute>,
-        '/login',
-      ),
-    ).toContain(CHILD);
+    expect(render(<GuestRoute>{CHILD}</GuestRoute>, '/login')).toContain(CHILD);
   });
 
   it('hides auth pages from an already-authenticated visitor', () => {
     authState.isAuthenticated = true;
     authState.userType = 'customer';
 
-    expect(
-      render(
-        <GuestRoute redirectPath="/dashboard">{CHILD}</GuestRoute>,
-        '/login',
-      ),
-    ).not.toContain(CHILD);
+    expect(render(<GuestRoute>{CHILD}</GuestRoute>, '/login')).not.toContain(CHILD);
+  });
+});
+
+describe('homePathForRole', () => {
+  it('sends each authenticated role to its own area', () => {
+    expect(homePathForRole('admin')).toBe('/admin/dashboard');
+    expect(homePathForRole('customer')).toBe('/dashboard');
+    expect(homePathForRole(null)).toBeNull();
   });
 });

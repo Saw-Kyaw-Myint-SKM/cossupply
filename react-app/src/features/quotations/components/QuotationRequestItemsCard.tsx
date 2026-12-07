@@ -3,8 +3,8 @@
  *
  * The request snapshot is immutable, so this card always reflects what the
  * customer asked for even after a final quotation version is issued. Display
- * prices are indicative; the `footer` slot carries the confirmed version
- * summary (version, total, pills, CTA) inside the same card.
+ * prices are this week's confirmed prices; the `footer` slot carries the
+ * quotation version summary (version, total, pills, CTA) inside the same card.
  */
 import type { ReactNode } from 'react';
 import { ProductThumb } from '../../../components/catalog-ui/ProductThumb';
