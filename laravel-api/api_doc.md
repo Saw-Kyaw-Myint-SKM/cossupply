@@ -263,8 +263,10 @@ Notes:
 - `value` is returned typed according to `value_type` (`string`, `integer`, or `boolean`).
 - Settings are ordered by `group_name` then `key`.
 - `super_admin_only` marks settings that only a super admin may change. A regular admin receives `403` when a single or bulk update touches one.
-- 19 documented keys are seeded by `SettingSeeder` (`company_name`, `company_phone`, `company_email`, `company_address`, `default_currency`, `timezone`, `quotation_number_prefix`, `quotation_validity_days`, `quotation_service_fee_percentage`, `order_number_prefix`, `invoice_number_prefix`, `default_delivery_fee`, `delivery_fee_mode`, `payment_method`, `require_full_payment`, `require_receipt_number`, `storefront_supplier_display`, `ai_support_enabled`, `ai_support_daily_message_limit`).
-- `ai_support_daily_message_limit` is super-admin-only. It controls the daily AI support message cap; `AI_SUPPORT_DAILY_MESSAGE_LIMIT` is only the fallback default.
+- 21 documented keys are seeded by `SettingSeeder` (`company_name`, `company_phone`, `company_email`, `company_address`, `default_currency`, `timezone`, `quotation_number_prefix`, `quotation_validity_days`, `quotation_service_fee_percentage`, `order_number_prefix`, `invoice_number_prefix`, `default_delivery_fee`, `delivery_fee_mode`, `payment_method`, `require_full_payment`, `require_receipt_number`, `storefront_supplier_display`, `ai_support_enabled`, `ai_support_daily_message_limit`, `ai_support_api_key`, `ai_support_model`).
+- `ai_support_daily_message_limit`, `ai_support_api_key` and `ai_support_model` are super-admin-only. The daily limit controls the AI support message cap; `AI_SUPPORT_DAILY_MESSAGE_LIMIT` is only the fallback default.
+- `ai_support_api_key` has `is_secret: true`; `value` is `null`, `masked_value` contains a safe hint, and `has_value` says whether a key is stored. Send an empty string to clear it and fall back to `DEEPSEEK_API_KEY`. Audit logs redact the value.
+- `ai_support_model` accepts `deepseek-flash` or `deepseek-v4-pro`.
 
 ### Error responses
 
@@ -7247,6 +7249,10 @@ All require `auth:sanctum` + `admin`.
 | GET | `/api/v1/admin/support/conversations` | Paginated list (`customer_id`, `date_from`, `date_to`, `per_page`) |
 | GET | `/api/v1/admin/support/conversations/{id}` | Transcript and conversation metadata |
 | DELETE | `/api/v1/admin/support/conversations/{id}` | Hard delete sidecar, SDK conversation and messages; audit `support.conversation.deleted` |
-| GET | `/api/v1/admin/support/usage` | `{ today, month, budget_micro_usd, daily_limit, remaining_today }` |
+| GET | `/api/v1/admin/support/usage` | `{ today, month, all_time, budget_micro_usd, daily_limit, remaining_today }` |
+| POST | `/api/v1/admin/support/ai/test` | Check the saved DeepSeek key against the free balance endpoint |
 
-`budget_micro_usd` and `cost_micro_usd` are USD multiplied by 1,000,000.
+`budget_micro_usd` and `cost_micro_usd` are USD multiplied by 1,000,000. The
+usage buckets include calls, input/output/cache tokens, total tokens and the
+peak/off-peak cost split. `all_time` is the application's own usage, not the
+DeepSeek account balance.

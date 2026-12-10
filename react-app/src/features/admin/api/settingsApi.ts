@@ -13,7 +13,13 @@ export type SettingValue = string | number | boolean;
 
 export interface Setting {
   key: string;
-  value: SettingValue;
+  /** Null for secrets: the server never returns the stored plaintext. */
+  value: SettingValue | null;
+  /** Masked hint for a stored secret, e.g. `sk-...abcd`. */
+  masked_value: string | null;
+  /** Whether a secret has a stored value. Always true for non-secrets. */
+  has_value: boolean;
+  is_secret: boolean;
   value_type: SettingValueType;
   group_name: string;
   label: string;
@@ -63,4 +69,21 @@ export async function bulkUpdateSettings(
     method: 'PATCH',
     body: JSON.stringify({ settings: values }),
   });
+}
+
+export interface AiConnectionTest {
+  ok: boolean;
+  error?: string;
+  currency?: string;
+  total_balance?: string;
+  is_available?: boolean;
+}
+
+/**
+ * POST /admin/support/ai/test
+ *
+ * Checks the saved DeepSeek key against the free balance endpoint.
+ */
+export async function testAiConnection(): Promise<ApiResponse<AiConnectionTest>> {
+  return apiRequest<AiConnectionTest>('/admin/support/ai/test', { method: 'POST' });
 }

@@ -189,6 +189,26 @@ class SettingSeeder extends Seeder
                 'description' => 'Maximum AI support messages per day. Only a super admin can change this safety cap.',
                 'is_public' => false,
             ],
+            [
+                'key' => 'ai_support_api_key',
+                'value' => '',
+                'value_type' => 'string',
+                'group_name' => 'support',
+                'label' => 'DeepSeek API Key',
+                'description' => 'Encrypted DeepSeek API key used by the AI support assistant. Leave empty to use the environment key. Only a super admin can change this.',
+                'is_public' => false,
+                'is_secret' => true,
+            ],
+            [
+                'key' => 'ai_support_model',
+                'value' => (string) config('ai_support.model', 'deepseek-flash'),
+                'value_type' => 'string',
+                'group_name' => 'support',
+                'label' => 'DeepSeek Model',
+                'description' => 'Model used by the AI support assistant. Only a super admin can change this.',
+                'is_public' => false,
+                'is_secret' => false,
+            ],
         ];
     }
 
@@ -201,7 +221,17 @@ class SettingSeeder extends Seeder
     {
         $settings = self::settings();
 
+        // Never overwrite a dashboard-managed credential or model choice when
+        // the seeder runs again on an existing deployment.
+        $preserveExisting = ['ai_support_api_key', 'ai_support_model'];
+
         foreach ($settings as $setting) {
+            if (in_array($setting['key'], $preserveExisting, true)) {
+                Setting::firstOrCreate(['key' => $setting['key']], $setting);
+
+                continue;
+            }
+
             Setting::updateOrCreate(
                 ['key' => $setting['key']],
                 $setting,

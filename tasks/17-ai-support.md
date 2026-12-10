@@ -140,9 +140,10 @@ was chatting without reading the transcripts.
 | `cost_micro_usd` | integer (USD × 1,000,000) |
 
 Cost is computed from `$response->usage` (`TextUsage`) and the price table in
-`config/ai_support.php`. Prices use the **peak-rate ceiling** (input $0.30/1M,
-cache read $0.006/1M, output $1.20/1M), so the estimate is conservative: the
-monthly stop may trigger before the real spend reaches $2. That is accepted.
+`config/ai_support.php`. `SupportPricing` chooses the DeepSeek peak or off-peak
+rate from the request time: peak is input $0.30/1M, cache read $0.006/1M and
+output $1.20/1M; off-peak is half those prices. The admin usage report shows the
+application's own today/month/all-time token totals and cost.
 
 ### SDK tables
 
@@ -463,11 +464,18 @@ New master setting seeded by migration:
 |---|---|---|---|
 | `ai_support_enabled` | boolean | yes | `0` |
 | `ai_support_daily_message_limit` | integer | no | `30` |
+| `ai_support_api_key` | secret string | no | empty (env fallback) |
+| `ai_support_model` | string | no | `deepseek-flash` |
 
-Both keys must also be added to `SettingService::VALUE_RULES`, otherwise
-`PUT/PATCH /admin/settings` rejects them as unknown keys. The daily limit is
-super-admin-only (`SUPER_ADMIN_ONLY_KEYS`) and accepts `1..100000`; regular
-admins can still change the feature toggle.
+`ai_support_api_key` and `ai_support_model` are super-admin only. The key is
+encrypted with `Crypt::encryptString()` and is never returned by the settings
+API; audit logs store `[redacted]`. The dashboard can test the saved key
+against the free DeepSeek balance endpoint.
+
+All four keys must also be added to `SettingService::VALUE_RULES`, otherwise
+`PUT/PATCH /admin/settings` rejects them as unknown keys. The daily limit, API
+key and model are super-admin-only (`SUPER_ADMIN_ONLY_KEYS`); regular admins
+can still change the feature toggle.
 
 ## UI
 

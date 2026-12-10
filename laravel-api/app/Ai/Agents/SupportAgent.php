@@ -50,7 +50,7 @@ class SupportAgent implements Agent, Conversational, HasProviderOptions, HasStru
 
     public function model(): string
     {
-        return (string) config('ai_support.model', 'deepseek-flash');
+        return app(SettingService::class)->aiSupportModel();
     }
 
     public function timeout(): int

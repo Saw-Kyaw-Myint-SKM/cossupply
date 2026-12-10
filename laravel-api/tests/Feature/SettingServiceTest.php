@@ -34,11 +34,13 @@ class SettingServiceTest extends TestCase
     {
         $values = app(SettingService::class)->values();
 
-        $this->assertCount(19, $values);
+        $this->assertCount(20, $values);
         $this->assertSame(7, $values['quotation_validity_days']);
         $this->assertSame(0, $values['quotation_service_fee_percentage']);
         $this->assertTrue($values['require_receipt_number']);
         $this->assertSame('Asia/Yangon', $values['timezone']);
+        $this->assertSame('deepseek-flash', $values['ai_support_model']);
+        $this->assertArrayNotHasKey('ai_support_api_key', $values);
     }
 
     public function test_public_filtering_only_returns_public_settings(): void

@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Setting;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -31,7 +32,7 @@ class AdminSettingTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(19, 'data.settings')
+            ->assertJsonCount(21, 'data.settings')
             ->assertJsonStructure([
                 'data' => [
                     'settings' => [
@@ -110,6 +111,75 @@ class AdminSettingTest extends TestCase
             'entity_type' => 'setting',
             'admin_id' => $superAdmin->id,
         ]);
+    }
+
+    public function test_super_admin_can_store_an_encrypted_masked_api_key(): void
+    {
+        $superAdmin = Admin::factory()->superAdmin()->create();
+        Sanctum::actingAs($superAdmin, ['admin']);
+
+        $this->putJson('/api/v1/admin/settings/ai_support_api_key', [
+            'value' => 'sk-test-secret-1234',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.setting.key', 'ai_support_api_key')
+            ->assertJsonPath('data.setting.value', null)
+            ->assertJsonPath('data.setting.is_secret', true)
+            ->assertJsonPath('data.setting.has_value', true)
+            ->assertJsonPath('data.setting.masked_value', 'sk-••••1234');
+
+        $stored = (string) Setting::query()->where('key', 'ai_support_api_key')->value('value');
+
+        $this->assertNotSame('sk-test-secret-1234', $stored);
+        $this->assertSame('sk-test-secret-1234', Crypt::decryptString($stored));
+
+        $audit = AuditLog::query()->latest('id')->firstOrFail();
+        $auditJson = json_encode([$audit->old_data, $audit->new_data]);
+
+        $this->assertStringNotContainsString('sk-test-secret-1234', (string) $auditJson);
+        $this->assertStringContainsString('[redacted]', (string) $auditJson);
+    }
+
+    public function test_super_admin_can_clear_the_stored_api_key(): void
+    {
+        $superAdmin = Admin::factory()->superAdmin()->create();
+        Sanctum::actingAs($superAdmin, ['admin']);
+
+        $this->putJson('/api/v1/admin/settings/ai_support_api_key', ['value' => 'sk-to-clear'])
+            ->assertOk();
+
+        $this->putJson('/api/v1/admin/settings/ai_support_api_key', ['value' => ''])
+            ->assertOk()
+            ->assertJsonPath('data.setting.value', null)
+            ->assertJsonPath('data.setting.has_value', false);
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'ai_support_api_key',
+            'value' => '',
+        ]);
+    }
+
+    public function test_only_a_super_admin_can_change_the_api_key_and_model(): void
+    {
+        $admin = Admin::factory()->create();
+        Sanctum::actingAs($admin, ['admin']);
+
+        $this->putJson('/api/v1/admin/settings/ai_support_api_key', ['value' => 'sk-nope'])
+            ->assertForbidden();
+
+        $this->putJson('/api/v1/admin/settings/ai_support_model', ['value' => 'deepseek-v4-pro'])
+            ->assertForbidden();
+
+        $superAdmin = Admin::factory()->superAdmin()->create();
+        Sanctum::actingAs($superAdmin, ['admin']);
+
+        $this->putJson('/api/v1/admin/settings/ai_support_model', ['value' => 'deepseek-v4-pro'])
+            ->assertOk()
+            ->assertJsonPath('data.setting.value', 'deepseek-v4-pro');
+
+        $this->putJson('/api/v1/admin/settings/ai_support_model', ['value' => 'not-a-model'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['value']);
     }
 
     public function test_regular_admin_cannot_bulk_update_a_super_admin_only_setting(): void

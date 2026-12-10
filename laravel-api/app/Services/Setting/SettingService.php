@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Services\Audit\AuditLogService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,12 +44,32 @@ class SettingService
     public const AI_SUPPORT_DAILY_LIMIT_KEY = 'ai_support_daily_message_limit';
 
     /**
+     * DeepSeek credentials managed from the dashboard. The API key is
+     * encrypted at rest and only a super admin may replace or clear it.
+     */
+    public const AI_SUPPORT_API_KEY_KEY = 'ai_support_api_key';
+
+    public const AI_SUPPORT_MODEL_KEY = 'ai_support_model';
+
+    /**
      * Settings whose values are restricted to the super-admin role.
      *
      * @var list<string>
      */
     public const SUPER_ADMIN_ONLY_KEYS = [
         self::AI_SUPPORT_DAILY_LIMIT_KEY,
+        self::AI_SUPPORT_API_KEY_KEY,
+        self::AI_SUPPORT_MODEL_KEY,
+    ];
+
+    /**
+     * Settings whose value is encrypted in the database and masked in API
+     * responses and audit logs.
+     *
+     * @var list<string>
+     */
+    public const SECRET_KEYS = [
+        self::AI_SUPPORT_API_KEY_KEY,
     ];
 
     /**
@@ -85,6 +106,8 @@ class SettingService
         'storefront_supplier_display' => ['string', 'in:CARD,NAME,HIDDEN'],
         'ai_support_enabled' => ['boolean'],
         'ai_support_daily_message_limit' => ['integer', 'min:1', 'max:100000'],
+        'ai_support_api_key' => ['nullable', 'string', 'max:255'],
+        'ai_support_model' => ['string', 'in:deepseek-flash,deepseek-v4-pro'],
     ];
 
     public function __construct(
@@ -115,6 +138,14 @@ class SettingService
     public static function isSuperAdminOnly(string $key): bool
     {
         return in_array($key, self::SUPER_ADMIN_ONLY_KEYS, true);
+    }
+
+    /**
+     * Whether the setting must be encrypted at rest and masked in responses.
+     */
+    public static function isSecretKey(string $key): bool
+    {
+        return in_array($key, self::SECRET_KEYS, true);
     }
 
     /**
@@ -169,6 +200,53 @@ class SettingService
     }
 
     /**
+     * The DeepSeek key configured from the dashboard, falling back to env.
+     */
+    public function aiSupportApiKey(): ?string
+    {
+        $stored = $this->get(self::AI_SUPPORT_API_KEY_KEY, '');
+        $stored = is_string($stored) ? trim($stored) : '';
+
+        if ($stored !== '') {
+            return $stored;
+        }
+
+        $fallback = config('ai.providers.deepseek.key');
+        $fallback = is_string($fallback) ? trim($fallback) : '';
+
+        return $fallback !== '' ? $fallback : null;
+    }
+
+    /**
+     * The support assistant model, constrained to the supported DeepSeek list.
+     */
+    public function aiSupportModel(): string
+    {
+        $default = (string) config('ai_support.model', 'deepseek-flash');
+        $value = $this->get(self::AI_SUPPORT_MODEL_KEY, $default);
+        $value = is_string($value) ? $value : $default;
+
+        return in_array($value, $this->aiSupportModels(), true) ? $value : $default;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function aiSupportModels(): array
+    {
+        $models = config('ai_support.allowed_models', ['deepseek-flash', 'deepseek-v4-pro']);
+
+        if (! is_array($models)) {
+            return ['deepseek-flash'];
+        }
+
+        return array_values(array_filter(array_map(
+            fn (mixed $model): string => (string) $model,
+            $models,
+        )));
+    }
+
+    /**
      * Get every setting ordered for display.
      *
      * @return Collection<int, Setting>
@@ -189,6 +267,7 @@ class SettingService
     public function values(): array
     {
         return $this->all()
+            ->reject(fn (Setting $setting): bool => $setting->is_secret)
             ->mapWithKeys(fn (Setting $setting): array => [$setting->key => $setting->typedValue()])
             ->all();
     }
@@ -205,6 +284,7 @@ class SettingService
     {
         return Setting::query()
             ->public()
+            ->where('is_secret', false)
             ->orderBy('key')
             ->get()
             ->mapWithKeys(fn (Setting $setting): array => [$setting->key => $setting->typedValue()])
@@ -278,15 +358,28 @@ class SettingService
     private function applyUpdate(Setting $setting, mixed $value, Admin $admin, ?string $ip): void
     {
         $normalized = $this->normalizeValue($value, $setting->value_type);
+        $isSecret = (bool) $setting->is_secret;
 
-        if ($setting->value === $normalized) {
+        // Compare the plaintext value for secrets; the stored column holds
+        // ciphertext, so a raw comparison would always look different.
+        $current = $setting->typedValue();
+        $currentComparable = $isSecret ? (string) $current : $setting->value;
+
+        if ($currentComparable === $normalized) {
             return;
         }
 
-        $oldData = ['key' => $setting->key, 'value' => $setting->typedValue()];
+        $oldData = [
+            'key' => $setting->key,
+            'value' => $isSecret ? '[redacted]' : $setting->typedValue(),
+        ];
+
+        $stored = $isSecret && $normalized !== ''
+            ? Crypt::encryptString($normalized)
+            : $normalized;
 
         $setting->update([
-            'value' => $normalized,
+            'value' => $stored,
             'updated_by_admin_id' => $admin->id,
         ]);
 
@@ -298,7 +391,7 @@ class SettingService
             'setting',
             (string) $setting->id,
             $oldData,
-            ['key' => $setting->key, 'value' => $setting->typedValue()],
+            ['key' => $setting->key, 'value' => $isSecret ? '[redacted]' : $setting->typedValue()],
             $ip,
         );
     }

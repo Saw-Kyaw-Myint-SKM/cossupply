@@ -4,6 +4,7 @@ namespace App\Services\Support;
 
 use App\Models\SupportUsageDaily;
 use App\Services\Setting\SettingService;
+use Carbon\CarbonInterface;
 use Laravel\Ai\Responses\Data\TextUsage;
 
 /**
@@ -13,6 +14,7 @@ class SupportCostGuard
 {
     public function __construct(
         private readonly SettingService $settings,
+        private readonly SupportPricing $pricing,
     ) {}
 
     /**
@@ -41,28 +43,27 @@ class SupportCostGuard
     /**
      * Record one completed model call and its token usage.
      */
-    public function record(TextUsage $usage): void
+    public function record(TextUsage $usage, ?CarbonInterface $at = null, ?string $model = null): void
     {
-        $date = now()->toDateString();
-        $row = SupportUsageDaily::forDate($date);
+        $at ??= now();
+        $row = SupportUsageDaily::forDate($at->copy()->utc()->toDateString());
 
         $cacheRead = (int) ($usage->cacheReadInputTokens ?? 0);
         $cacheWrite = (int) ($usage->cacheWriteInputTokens ?? 0);
-        $uncachedInput = max(0, $usage->inputTokens - $cacheRead);
-
-        $prices = config('ai_support.prices');
-        $costUsd = ($uncachedInput / 1_000_000) * (float) $prices['input_per_million_usd']
-            + ($cacheRead / 1_000_000) * (float) $prices['cache_read_per_million_usd']
-            + ($usage->outputTokens / 1_000_000) * (float) $prices['output_per_million_usd'];
-        $costMicro = (int) round($costUsd * 1_000_000);
+        $costMicro = $this->pricing->costMicroUsd($usage, $at, $model);
+        $isPeak = $this->pricing->isPeak($at);
 
         $row->forceFill([
             'calls' => $row->calls + 1,
+            'peak_calls' => $row->peak_calls + ($isPeak ? 1 : 0),
+            'off_peak_calls' => $row->off_peak_calls + ($isPeak ? 0 : 1),
             'input_tokens' => $row->input_tokens + $usage->inputTokens,
             'output_tokens' => $row->output_tokens + $usage->outputTokens,
             'cache_read_tokens' => $row->cache_read_tokens + $cacheRead,
             'cache_write_tokens' => $row->cache_write_tokens + $cacheWrite,
             'cost_micro_usd' => $row->cost_micro_usd + $costMicro,
+            'peak_cost_micro_usd' => $row->peak_cost_micro_usd + ($isPeak ? $costMicro : 0),
+            'off_peak_cost_micro_usd' => $row->off_peak_cost_micro_usd + ($isPeak ? 0 : $costMicro),
         ])->save();
     }
 
@@ -100,27 +101,79 @@ class SupportCostGuard
     /**
      * Read-only status for the admin panel and the public config endpoint.
      *
+     * `all_time` is the application's own usage, not the DeepSeek account
+     * balance. It survives conversation deletion because it is kept in the
+     * daily ledger rather than derived from the transcript.
+     *
      * @return array<string, mixed>
      */
     public function summary(): array
     {
-        $today = SupportUsageDaily::query()
-            ->where('date', now()->toDateString())
-            ->first();
+        $today = $this->aggregate(now()->toDateString(), now()->toDateString());
+        $month = $this->aggregate(
+            now()->startOfMonth()->toDateString(),
+            now()->endOfMonth()->toDateString(),
+        );
+        $allTime = $this->aggregate();
+        $allTime['since'] = SupportUsageDaily::query()->min('date');
 
         return [
-            'today' => [
-                'calls' => (int) ($today?->calls ?? 0),
-                'input_tokens' => (int) ($today?->input_tokens ?? 0),
-                'output_tokens' => (int) ($today?->output_tokens ?? 0),
-                'cost_micro_usd' => (int) ($today?->cost_micro_usd ?? 0),
-            ],
-            'month' => [
-                'cost_micro_usd' => $this->monthlyMicroUsd(),
-            ],
+            'today' => $today,
+            'month' => $month,
+            'all_time' => $allTime,
             'budget_micro_usd' => $this->budgetMicroUsd(),
             'daily_limit' => $this->dailyLimit(),
-            'remaining_today' => max(0, $this->dailyLimit() - (int) ($today?->calls ?? 0)),
+            'remaining_today' => max(0, $this->dailyLimit() - $today['calls']),
+        ];
+    }
+
+    /**
+     * Sum the daily ledger for an optional date range.
+     *
+     * @return array<string, int>
+     */
+    private function aggregate(?string $from = null, ?string $to = null): array
+    {
+        $query = SupportUsageDaily::query();
+
+        if ($from !== null && $to !== null) {
+            $query->whereBetween('date', [$from, $to]);
+        }
+
+        $row = $query->selectRaw(
+            'COALESCE(SUM(calls), 0) as calls, '
+            .'COALESCE(SUM(peak_calls), 0) as peak_calls, '
+            .'COALESCE(SUM(off_peak_calls), 0) as off_peak_calls, '
+            .'COALESCE(SUM(input_tokens), 0) as input_tokens, '
+            .'COALESCE(SUM(output_tokens), 0) as output_tokens, '
+            .'COALESCE(SUM(cache_read_tokens), 0) as cache_read_tokens, '
+            .'COALESCE(SUM(cache_write_tokens), 0) as cache_write_tokens, '
+            .'COALESCE(SUM(cost_micro_usd), 0) as cost_micro_usd, '
+            .'COALESCE(SUM(peak_cost_micro_usd), 0) as peak_cost_micro_usd, '
+            .'COALESCE(SUM(off_peak_cost_micro_usd), 0) as off_peak_cost_micro_usd',
+        )->first();
+
+        $input = (int) ($row->input_tokens ?? 0);
+        $output = (int) ($row->output_tokens ?? 0);
+        $cost = (int) ($row->cost_micro_usd ?? 0);
+        $peakCost = (int) ($row->peak_cost_micro_usd ?? 0);
+        $offPeakCost = (int) ($row->off_peak_cost_micro_usd ?? 0);
+
+        return [
+            'calls' => (int) ($row->calls ?? 0),
+            'peak_calls' => (int) ($row->peak_calls ?? 0),
+            'off_peak_calls' => (int) ($row->off_peak_calls ?? 0),
+            'input_tokens' => $input,
+            'output_tokens' => $output,
+            'cache_read_tokens' => (int) ($row->cache_read_tokens ?? 0),
+            'cache_write_tokens' => (int) ($row->cache_write_tokens ?? 0),
+            'total_tokens' => $input + $output,
+            'cost_micro_usd' => $cost,
+            'peak_cost_micro_usd' => $peakCost,
+            'off_peak_cost_micro_usd' => $offPeakCost,
+            // Rows written before peak/off-peak pricing have no split. Keep
+            // the remainder visible instead of hiding the legacy estimate.
+            'legacy_cost_micro_usd' => max(0, $cost - $peakCost - $offPeakCost),
         ];
     }
 }

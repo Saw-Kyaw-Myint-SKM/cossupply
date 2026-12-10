@@ -41,15 +41,28 @@ export interface SupportConversationDetail {
   messages: SupportConversationMessage[];
 }
 
+export interface SupportUsageBucket {
+  calls: number;
+  peak_calls: number;
+  off_peak_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  total_tokens: number;
+  cost_micro_usd: number;
+  peak_cost_micro_usd: number;
+  off_peak_cost_micro_usd: number;
+  /** Rows written before peak/off-peak pricing was tracked. */
+  legacy_cost_micro_usd: number;
+}
+
 export interface SupportUsage {
-  today: {
-    calls: number;
-    input_tokens: number;
-    output_tokens: number;
-    cost_micro_usd: number;
-  };
-  month: {
-    cost_micro_usd: number;
+  today: SupportUsageBucket;
+  month: SupportUsageBucket;
+  all_time: SupportUsageBucket & {
+    /** First day the daily ledger has a row, or null when unused. */
+    since: string | null;
   };
   budget_micro_usd: number;
   daily_limit: number;
@@ -84,4 +97,8 @@ export function getSupportUsage(): Promise<ApiResponse<SupportUsage>> {
 
 export function formatUsdFromMicro(microUsd: number): string {
   return `$${(microUsd / 1_000_000).toFixed(2)}`;
+}
+
+export function formatTokenCount(tokens: number): string {
+  return Math.max(0, Math.round(tokens)).toLocaleString('en-US');
 }

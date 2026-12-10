@@ -12,6 +12,8 @@ use App\Models\SupportUsageDaily;
 use App\Models\SupportVisitor;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation;
@@ -495,7 +497,48 @@ class SupportEndpointsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.today.calls', 3)
             ->assertJsonPath('data.month.cost_micro_usd', 500)
+            ->assertJsonPath('data.all_time.calls', 3)
+            ->assertJsonPath('data.all_time.input_tokens', 100)
+            ->assertJsonPath('data.all_time.output_tokens', 20)
+            ->assertJsonPath('data.all_time.total_tokens', 120)
+            ->assertJsonPath('data.all_time.cost_micro_usd', 500)
             ->assertJsonPath('data.budget_micro_usd', 2_000_000);
+    }
+
+    public function test_admin_can_test_the_saved_deepseek_key(): void
+    {
+        Sanctum::actingAs(Admin::factory()->superAdmin()->create(), ['admin']);
+
+        Setting::query()->where('key', 'ai_support_api_key')->update([
+            'value' => Crypt::encryptString('sk-admin-test'),
+        ]);
+
+        Http::fake([
+            'api.deepseek.com/user/balance' => Http::response([
+                'is_available' => true,
+                'balance_infos' => [
+                    [
+                        'currency' => 'USD',
+                        'total_balance' => '2.00',
+                        'granted_balance' => '0.00',
+                        'topped_up_balance' => '2.00',
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->postJson('/api/v1/admin/support/ai/test')
+            ->assertOk()
+            ->assertJsonPath('data.ok', true)
+            ->assertJsonPath('data.currency', 'USD')
+            ->assertJsonPath('data.total_balance', '2.00');
+    }
+
+    public function test_regular_admin_cannot_test_the_deepseek_key(): void
+    {
+        Sanctum::actingAs(Admin::factory()->create(), ['admin']);
+
+        $this->postJson('/api/v1/admin/support/ai/test')->assertForbidden();
     }
 
     public function test_admin_can_enable_ai_support_through_the_settings_api(): void

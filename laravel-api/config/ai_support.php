@@ -17,6 +17,15 @@ return [
 
     'model' => env('AI_SUPPORT_MODEL', 'deepseek-flash'),
 
+    /*
+    | Models a super admin may select from the dashboard. Add a price table
+    | below before adding a model here.
+    */
+    'allowed_models' => [
+        'deepseek-flash',
+        'deepseek-v4-pro',
+    ],
+
     'timeout' => (int) env('AI_SUPPORT_TIMEOUT', 45),
 
     /*
@@ -97,14 +106,57 @@ return [
     'answer_max_length' => 900,
 
     /*
-    | Peak-rate ceiling used for the monthly budget estimate. Using the higher
-    | peak price keeps the estimate conservative; the monthly stop may trigger
-    | before the real spend reaches the configured budget.
+    | DeepSeek bills peak and off-peak usage at different rates. Off-peak is
+    | half the peak price. Peak hours are 01:00-04:00 and 06:00-10:00 UTC,
+    | Monday to Friday, excluding Chinese public holidays. The excluded dates
+    | list can be updated from config when DeepSeek publishes the next year's
+    | holiday calendar.
     */
     'prices' => [
-        'input_per_million_usd' => 0.30,
-        'cache_read_per_million_usd' => 0.006,
-        'output_per_million_usd' => 1.20,
+        'deepseek-flash' => [
+            'peak' => [
+                'input_per_million_usd' => 0.30,
+                'cache_read_per_million_usd' => 0.006,
+                'cache_write_per_million_usd' => 0.30,
+                'output_per_million_usd' => 1.20,
+            ],
+            'off_peak' => [
+                'input_per_million_usd' => 0.15,
+                'cache_read_per_million_usd' => 0.003,
+                'cache_write_per_million_usd' => 0.15,
+                'output_per_million_usd' => 0.60,
+            ],
+        ],
+
+        'deepseek-v4-pro' => [
+            'peak' => [
+                'input_per_million_usd' => 1.32,
+                'cache_read_per_million_usd' => 0.044,
+                'cache_write_per_million_usd' => 1.32,
+                'output_per_million_usd' => 3.96,
+            ],
+            'off_peak' => [
+                'input_per_million_usd' => 0.66,
+                'cache_read_per_million_usd' => 0.022,
+                'cache_write_per_million_usd' => 0.66,
+                'output_per_million_usd' => 1.98,
+            ],
+        ],
     ],
+
+    'peak_windows_utc' => [
+        ['start' => '01:00', 'end' => '04:00'],
+        ['start' => '06:00', 'end' => '10:00'],
+    ],
+
+    'peak_days' => [1, 2, 3, 4, 5],
+
+    /*
+    | Chinese public holidays are billed at the off-peak rate even when they
+    | fall on a weekday. Add dates as `Y-m-d` entries when the calendar is
+    | published; an empty list is safe, it only means those days are priced at
+    | the peak rate.
+    */
+    'peak_excluded_dates' => [],
 
 ];

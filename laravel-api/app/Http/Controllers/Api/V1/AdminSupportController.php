@@ -9,6 +9,7 @@ use App\Http\Traits\PaginationMeta;
 use App\Models\Admin;
 use App\Models\SupportConversation;
 use App\Services\Audit\AuditLogService;
+use App\Services\Support\SupportAiSettings;
 use App\Services\Support\SupportCostGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class AdminSupportController extends Controller
     public function __construct(
         private readonly AuditLogService $auditLogs,
         private readonly SupportCostGuard $costGuard,
+        private readonly SupportAiSettings $aiSettings,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -120,5 +122,17 @@ class AdminSupportController extends Controller
     public function usage(): JsonResponse
     {
         return $this->successResponse($this->costGuard->summary());
+    }
+
+    /**
+     * Check the saved DeepSeek key without spending model tokens.
+     */
+    public function testAiConnection(Request $request): JsonResponse
+    {
+        if ($request->user()?->isSuperAdmin() !== true) {
+            return $this->forbiddenResponse('Forbidden.');
+        }
+
+        return $this->successResponse($this->aiSettings->testConnection());
     }
 }

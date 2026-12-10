@@ -228,6 +228,23 @@ class SupportToolsTest extends TestCase
         $this->assertStringNotContainsString('Display prices and stock status are indicative', $instructions);
     }
 
+    public function test_agent_model_reads_the_dashboard_setting(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('model-test-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'en',
+        ]);
+
+        Setting::query()
+            ->where('key', 'ai_support_model')
+            ->update(['value' => 'deepseek-v4-pro']);
+
+        $agent = new SupportAgent($visitor, null, 'en');
+
+        $this->assertSame('deepseek-v4-pro', $agent->model());
+    }
+
     public function test_agent_instructions_carry_a_failed_previous_prompt(): void
     {
         $visitor = SupportVisitor::create([

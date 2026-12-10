@@ -39,13 +39,18 @@ class UpdateSettingRequest extends FormRequest
             $setting = Setting::query()->where('key', $setting)->first();
         }
 
+        $rules = $setting instanceof Setting
+            ? SettingService::validationRules($setting->key)
+            : ['string'];
+
+        // A secret may be cleared by sending an empty string so the app can
+        // fall back to the environment value.
+        $presence = $setting instanceof Setting && SettingService::isSecretKey($setting->key)
+            ? ['present', 'nullable']
+            : ['required'];
+
         return [
-            'value' => array_merge(
-                ['required'],
-                $setting instanceof Setting
-                    ? SettingService::validationRules($setting->key)
-                    : ['string'],
-            ),
+            'value' => array_merge($presence, $rules),
         ];
     }
 }

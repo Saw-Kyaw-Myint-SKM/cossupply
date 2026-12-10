@@ -26,6 +26,7 @@ class SupportChatService
     public function __construct(
         private readonly SupportCostGuard $costGuard,
         private readonly SupportConversationService $conversations,
+        private readonly SupportAiSettings $aiSettings,
     ) {}
 
     /**
@@ -44,6 +45,10 @@ class SupportChatService
             throw new SupportLimitException($blocked);
         }
 
+        // Use the dashboard-managed DeepSeek key for this request. The
+        // provider instance is refreshed so a key change applies immediately.
+        $this->aiSettings->applyProviderConfig();
+
         $agent = new SupportAgent(
             $visitor,
             $customer,
@@ -51,6 +56,10 @@ class SupportChatService
             $page,
             $visitor->last_failed_message,
         );
+
+        // Price the turn against the time the provider was called, not the
+        // time the response happened to arrive.
+        $startedAt = now();
 
         try {
             $response = $agent
@@ -79,7 +88,7 @@ class SupportChatService
         $conversation = $this->conversations->record($conversation, $outcome);
         $this->conversations->clearProviderFailure($visitor);
 
-        $this->costGuard->record($response->usage);
+        $this->costGuard->record($response->usage, $startedAt, $agent->model());
 
         $handoff = $this->handoffPayload($outcome, $handoffReason, $conversation);
 

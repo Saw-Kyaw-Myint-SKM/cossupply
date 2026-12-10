@@ -77,9 +77,13 @@ class BulkUpdateSettingRequest extends FormRequest
                         continue;
                     }
 
+                    $presence = SettingService::isSecretKey($key)
+                        ? ['present', 'nullable']
+                        : ['required'];
+
                     $valueValidator = Validator::make(
                         ['value' => $value],
-                        ['value' => array_merge(['required'], SettingService::validationRules($key))],
+                        ['value' => array_merge($presence, SettingService::validationRules($key))],
                     );
 
                     foreach ($valueValidator->errors()->all() as $message) {

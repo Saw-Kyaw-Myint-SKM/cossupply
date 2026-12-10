@@ -33,6 +33,7 @@ import {
 } from '../../../components/admin-ui/AdminFilterDialog';
 import type { PaginationMeta } from '../../../api/query';
 import {
+  formatTokenCount,
   formatUsdFromMicro,
   getSupportUsage,
   listSupportConversations,
@@ -44,6 +45,15 @@ const PER_PAGE = 20;
 
 function when(value: string | null, locale: 'en' | 'my', fallback: string): string {
   return formatLocalDate(value, locale, { dateStyle: 'medium', timeStyle: 'short' }) ?? fallback;
+}
+
+function UsageStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold text-ink">{value}</dd>
+    </div>
+  );
 }
 
 export default function AdminSupportConversationsPage() {
@@ -116,30 +126,68 @@ export default function AdminSupportConversationsPage() {
       <PageHeader title={t('aiChat')} description={t('aiChatDescription')} />
 
       {usage ? (
-        <div className="mb-6 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-rule bg-white px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-              {t('aiChatUsageToday')}
-            </p>
-            <p className="mt-1 text-lg font-semibold text-ink">
-              {usage.today.calls} / {usage.daily_limit}
-            </p>
+        <div className="mb-6 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-rule bg-white px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+                {t('aiChatUsageToday')}
+              </p>
+              <p className="mt-1 text-lg font-semibold text-ink">
+                {usage.today.calls} / {usage.daily_limit}
+              </p>
+              <p className="mt-0.5 text-[11px] text-subtle">
+                {formatTokenCount(usage.today.total_tokens)} {t('aiChatTokens')}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-rule bg-white px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+                {t('aiChatUsageMonth')}
+              </p>
+              <p className="mt-1 text-lg font-semibold text-ink">
+                {formatUsdFromMicro(usage.month.cost_micro_usd)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-subtle">
+                {formatTokenCount(usage.month.total_tokens)} {t('aiChatTokens')}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-rule bg-white px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+                {t('aiChatBudget')}
+              </p>
+              <p className="mt-1 text-lg font-semibold text-ink">
+                {formatUsdFromMicro(usage.budget_micro_usd)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-subtle">
+                {usage.remaining_today} {t('aiChatMessagesLeftShort')}
+              </p>
+            </div>
           </div>
-          <div className="rounded-2xl border border-rule bg-white px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-              {t('aiChatUsageMonth')}
-            </p>
-            <p className="mt-1 text-lg font-semibold text-ink">
-              {formatUsdFromMicro(usage.month.cost_micro_usd)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-rule bg-white px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-              {t('aiChatBudget')}
-            </p>
-            <p className="mt-1 text-lg font-semibold text-ink">
-              {formatUsdFromMicro(usage.budget_micro_usd)}
-            </p>
+
+          <div className="rounded-2xl border border-rule bg-white p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-semibold text-ink">{t('aiChatTotalUsage')}</p>
+              {usage.all_time.since ? (
+                <p className="text-[11px] text-subtle">
+                  {t('aiChatUsageSince')} {usage.all_time.since}
+                </p>
+              ) : null}
+            </div>
+
+            <dl className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <UsageStat label={t('aiChatTotalCalls')} value={formatTokenCount(usage.all_time.calls)} />
+              <UsageStat label={t('aiChatTotalTokens')} value={formatTokenCount(usage.all_time.total_tokens)} />
+              <UsageStat label={t('aiChatInputTokens')} value={formatTokenCount(usage.all_time.input_tokens)} />
+              <UsageStat label={t('aiChatOutputTokens')} value={formatTokenCount(usage.all_time.output_tokens)} />
+              <UsageStat label={t('aiChatTotalCost')} value={formatUsdFromMicro(usage.all_time.cost_micro_usd)} />
+            </dl>
+
+            {usage.all_time.legacy_cost_micro_usd > 0 ? (
+              <p className="mt-3 text-[11px] leading-relaxed text-subtle">
+                {t('aiChatUsageLegacyNote', {
+                  amount: formatUsdFromMicro(usage.all_time.legacy_cost_micro_usd),
+                })}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}

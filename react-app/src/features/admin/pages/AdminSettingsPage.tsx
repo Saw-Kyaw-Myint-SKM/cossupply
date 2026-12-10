@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import {
   bulkUpdateSettings,
   fetchSettings,
+  testAiConnection,
+  type AiConnectionTest,
   type Setting,
   type SettingValue,
 } from '../api/settingsApi';
@@ -57,6 +59,10 @@ const SELECT_OPTIONS: Record<string, readonly { value: string; labelKey: Transla
     { value: 'NAME', labelKey: 'supplierDisplayName' },
     { value: 'HIDDEN', labelKey: 'supplierDisplayHidden' },
   ],
+  ai_support_model: [
+    { value: 'deepseek-flash', labelKey: 'aiModelFlash' },
+    { value: 'deepseek-v4-pro', labelKey: 'aiModelPro' },
+  ],
 };
 
 const TEXT_FIELD_RULES: Record<
@@ -93,18 +99,32 @@ function errorId(key: string): string {
 function buildDraft(settings: Setting[]): Draft {
   const draft: Draft = {};
   for (const setting of settings) {
+    if (setting.is_secret) {
+      draft[setting.key] = '';
+      continue;
+    }
+
     draft[setting.key] =
-      setting.value_type === 'boolean' ? setting.value === true : String(setting.value);
+      setting.value_type === 'boolean' ? setting.value === true : String(setting.value ?? '');
   }
   return draft;
 }
 
-function isDirty(setting: Setting, draftValue: DraftValue | undefined): boolean {
+function isDirty(
+  setting: Setting,
+  draftValue: DraftValue | undefined,
+  cleared = false,
+): boolean {
+  if (setting.is_secret) {
+    if (cleared) return true;
+    return typeof draftValue === 'string' && draftValue.trim() !== '';
+  }
+
   if (draftValue === undefined) return false;
   if (setting.value_type === 'boolean') {
     return draftValue !== (setting.value === true);
   }
-  return draftValue !== String(setting.value);
+  return draftValue !== String(setting.value ?? '');
 }
 
 function toSettingValue(setting: Setting, draftValue: DraftValue): SettingValue | null {
@@ -172,6 +192,8 @@ const inputBaseClass =
   'block w-full rounded-md border px-3 py-2 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500';
 const inputNormalClass = 'border-gray-300 focus:border-accent focus:ring-accent';
 const inputErrorClass = 'border-red-300 focus:border-red-500 focus:ring-red-500';
+const secondaryButtonClass =
+  'inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
 
 export default function AdminSettingsPage() {
   const { t } = useI18n();
@@ -185,6 +207,9 @@ export default function AdminSettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const [clearedSecrets, setClearedSecrets] = useState<Set<string>>(new Set());
+  const [testingKey, setTestingKey] = useState(false);
+  const [keyTest, setKeyTest] = useState<AiConnectionTest | null>(null);
 
   const formAlertRef = useRef<HTMLDivElement>(null);
 
@@ -204,6 +229,8 @@ export default function AdminSettingsPage() {
         setSettings(loaded);
         setDraft(buildDraft(loaded));
         setFieldErrors({});
+        setClearedSecrets(new Set());
+        setKeyTest(null);
       } else {
         setLoadError(describeLoadError(response, t));
       }
@@ -237,15 +264,16 @@ export default function AdminSettingsPage() {
   const dirtyKeys = useMemo<string[]>(() => {
     if (!settings) return [];
     return settings
-      .filter((setting) => isDirty(setting, draft[setting.key]))
+      .filter((setting) => isDirty(setting, draft[setting.key], clearedSecrets.has(setting.key)))
       .map((setting) => setting.key);
-  }, [settings, draft]);
+  }, [settings, draft, clearedSecrets]);
 
   const dirtyKeySet = useMemo(() => new Set(dirtyKeys), [dirtyKeys]);
   const hasChanges = dirtyKeys.length > 0;
 
   const handleValueChange = (key: string, value: DraftValue) => {
     setDraft((previous) => ({ ...previous, [key]: value }));
+    if (key === 'ai_support_api_key') setKeyTest(null);
     setFormError(null);
     setFieldErrors((previous) => {
       if (!previous[key]) return previous;
@@ -253,6 +281,43 @@ export default function AdminSettingsPage() {
       delete next[key];
       return next;
     });
+
+    if (typeof value === 'string' && value.trim() !== '') {
+      setClearedSecrets((previous) => {
+        if (!previous.has(key)) return previous;
+        const next = new Set(previous);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
+
+  const clearSecret = (key: string) => {
+    setDraft((previous) => ({ ...previous, [key]: '' }));
+    setClearedSecrets((previous) => new Set(previous).add(key));
+    setKeyTest(null);
+    setFormError(null);
+    setFieldErrors((previous) => {
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleTestKey = async () => {
+    setTestingKey(true);
+    setKeyTest(null);
+
+    const response = await testAiConnection();
+
+    setTestingKey(false);
+
+    if (response.success && response.data) {
+      setKeyTest(response.data);
+    } else {
+      setKeyTest({ ok: false, error: 'request_failed' });
+    }
   };
 
   const focusFirstError = (errors: Record<string, string[]>) => {
@@ -307,6 +372,8 @@ export default function AdminSettingsPage() {
       const merged = mergeSettings(settings, response.data.settings);
       setSettings(merged);
       setDraft(buildDraft(merged));
+      setClearedSecrets(new Set());
+      setKeyTest(null);
       showToast({
         tone: 'success',
         title: response.message ?? t('settingsUpdated'),
@@ -345,6 +412,87 @@ export default function AdminSettingsPage() {
       ]
         .filter(Boolean)
         .join(' ') || undefined;
+
+    if (setting.is_secret) {
+      const cleared = clearedSecrets.has(setting.key);
+      const keyTestMessageKey: TranslationKey | null = keyTest
+        ? keyTest.ok
+          ? 'aiSupportKeyTestOk'
+          : keyTest.error === 'missing_key'
+            ? 'aiSupportKeyMissing'
+            : keyTest.error === 'invalid_key'
+              ? 'aiSupportKeyInvalid'
+              : keyTest.error === 'unreachable'
+                ? 'aiSupportKeyUnreachable'
+                : 'aiSupportKeyTestFailed'
+        : null;
+
+      return (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              value={typeof draftValue === 'string' ? draftValue : ''}
+              disabled={disabled}
+              aria-invalid={hasError || undefined}
+              aria-describedby={describedBy}
+              placeholder={
+                setting.has_value && !cleared
+                  ? (setting.masked_value ?? t('settingsEnterValue'))
+                  : t('aiSupportApiKeyEmpty')
+              }
+              onChange={(event) => handleValueChange(setting.key, event.target.value)}
+              className={`${controlClass} max-w-xl`}
+            />
+
+            {setting.has_value && !cleared ? (
+              <button
+                type="button"
+                onClick={() => clearSecret(setting.key)}
+                disabled={disabled}
+                className={secondaryButtonClass}
+              >
+                {t('aiSupportApiKeyClear')}
+              </button>
+            ) : null}
+          </div>
+
+          {cleared ? (
+            <p className="text-xs text-amber-800">{t('aiSupportApiKeyCleared')}</p>
+          ) : (
+            <p className="text-xs text-gray-500">{t('aiSupportApiKeyHint')}</p>
+          )}
+
+          {setting.key === 'ai_support_api_key' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleTestKey()}
+                disabled={isSaving || testingKey || locked || cleared}
+                className={secondaryButtonClass}
+              >
+                {testingKey ? t('aiSupportKeyTesting') : t('aiSupportKeyTest')}
+              </button>
+              {keyTestMessageKey ? (
+                <p
+                  className={`text-xs ${keyTest?.ok ? 'text-emerald-700' : 'text-red-600'}`}
+                  role="status"
+                >
+                  {t(keyTestMessageKey, {
+                    balance: [keyTest?.currency, keyTest?.total_balance]
+                      .filter(Boolean)
+                      .join(' '),
+                  })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
 
     if (setting.value_type === 'boolean') {
       const checked = draftValue === true;

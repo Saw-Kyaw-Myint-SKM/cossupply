@@ -254,6 +254,7 @@ Route::middleware(['auth:sanctum', 'active_account', 'admin'])->group(function (
     Route::get('/admin/support/conversations/{conversation}', [AdminSupportController::class, 'show']);
     Route::delete('/admin/support/conversations/{conversation}', [AdminSupportController::class, 'destroy']);
     Route::get('/admin/support/usage', [AdminSupportController::class, 'usage']);
+    Route::post('/admin/support/ai/test', [AdminSupportController::class, 'testAiConnection']);
 
     // Read-only customer directory and append-only audit trail
     Route::get('/admin/customers', [AdminCustomerController::class, 'index']);
