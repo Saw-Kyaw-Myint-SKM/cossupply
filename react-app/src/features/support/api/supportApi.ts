@@ -77,6 +77,7 @@ export interface SupportMessageResponse {
   conversation_id: string;
   outcome: SupportOutcome;
   answer: string;
+  suggestions: string[];
   products: SupportProduct[];
   handoff: SupportHandoff | null;
   remaining_messages: number;
@@ -89,6 +90,7 @@ export interface SupportHistoryEntry {
   role: SupportHistoryRole;
   content: string;
   products?: SupportProduct[];
+  suggestions?: string[];
   outcome?: SupportOutcome;
   created_at?: string;
 }
@@ -312,6 +314,33 @@ function normalizeProducts(value: unknown): SupportProduct[] {
   });
 }
 
+const SUPPORT_MAX_SUGGESTIONS = 4;
+const SUPPORT_MAX_SUGGESTION_LENGTH = 80;
+
+function normalizeSuggestions(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  const seen = new Set<string>();
+  const suggestions: string[] = [];
+
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+
+    const text = item.trim().slice(0, SUPPORT_MAX_SUGGESTION_LENGTH);
+    if (!text) continue;
+
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+    suggestions.push(text);
+
+    if (suggestions.length >= SUPPORT_MAX_SUGGESTIONS) break;
+  }
+
+  return suggestions;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Endpoints                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -434,6 +463,7 @@ export async function sendSupportMessage({
           ? record.outcome
           : 'handoff',
       answer: typeof record.answer === 'string' ? record.answer : '',
+      suggestions: normalizeSuggestions(record.suggestions),
       products: normalizeProducts(record.products),
       handoff: normalizeHandoff(record.handoff),
       remaining_messages: remaining,
@@ -515,6 +545,7 @@ function normalizeHistoryEntries(entries: unknown[]): SupportHistoryEntry[] {
         role,
         content,
         products: normalizeProducts(record.products),
+        suggestions: normalizeSuggestions(record.suggestions),
         outcome,
         created_at: typeof record.created_at === 'string' ? record.created_at : undefined,
       },

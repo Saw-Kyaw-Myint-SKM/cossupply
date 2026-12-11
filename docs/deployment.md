@@ -312,6 +312,10 @@ The recurring production failures and their fixes are documented in
 - Browser "CORS error" hiding a 419/500 response.
 - `500` — check `storage/logs/laravel.log`, permissions, DB credentials.
 - `404` on API routes — wrong document root or missing `.htaccess`.
+- Tracing a user-reported error — every response carries `X-Request-ID` (and the
+  error JSON carries `request_id`); `grep` that id in `storage/logs/` to get the
+  full stack trace. See
+  [`cpanel-deployment.md`](./cpanel-deployment.md#tracing-an-error-a-user-reports).
 
 ---
 

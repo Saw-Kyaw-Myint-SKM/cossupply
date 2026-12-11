@@ -217,6 +217,34 @@ describe('sendSupportMessage', () => {
     });
   });
 
+  it('normalizes and caps suggestion chips', async () => {
+    writeSupportToken('token-1', store);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          success: true,
+          data: {
+            conversation_id: 'conv-1',
+            outcome: 'answer',
+            answer: 'Which kind?',
+            suggestions: ['  Delivery fee  ', 'Quotation', 'delivery fee', '', 7, 'Order', 'Extra'],
+            products: [],
+            handoff: null,
+            remaining_messages: 26,
+          },
+        }),
+      ),
+    );
+
+    const result = await sendSupportMessage({
+      message: 'ဘလိုပို့လည်း',
+      clientMessageId: 'client-2',
+    });
+
+    expect(result.data?.suggestions).toEqual(['Delivery fee', 'Quotation', 'Order', 'Extra']);
+  });
+
   it('drops a rejected session token on 401', async () => {
     writeSupportToken('stale-token', store);
     vi.stubGlobal(

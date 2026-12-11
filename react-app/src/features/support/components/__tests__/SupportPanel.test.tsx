@@ -95,12 +95,14 @@ describe('SupportPanel transcript', () => {
           role: 'user',
           content: 'Do you have A4 paper?',
           products: [],
+          suggestions: [],
         },
         {
           id: 'a-1',
           role: 'assistant',
           content: 'Yes, A4 copy paper is in stock.',
           products: [{ id: 12, name: 'A4 copy paper', url: '/products/12' }],
+          suggestions: [],
           outcome: 'answer',
         },
       ],
@@ -124,6 +126,31 @@ describe('SupportPanel transcript', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain(t('supportServerError'));
     expect(html).toContain(t('supportRetry'));
+  });
+
+  it('renders clickable suggestion chips for the latest assistant message', () => {
+    const html = renderPanel({
+      messages: [
+        {
+          id: 'u-1',
+          role: 'user',
+          content: 'ဘလိုပို့လည်း',
+          products: [],
+          suggestions: [],
+        },
+        {
+          id: 'a-1',
+          role: 'assistant',
+          content: 'ဘယ်အကြောင်းကို မေးတာလဲ?',
+          products: [],
+          suggestions: ['Delivery fee', 'Quotation request'],
+          outcome: 'answer',
+        },
+      ],
+    });
+
+    expect(html).toContain('Delivery fee');
+    expect(html).toContain('Quotation request');
   });
 
   it('restores a previous conversation from history', () => {

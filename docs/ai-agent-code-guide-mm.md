@@ -94,9 +94,9 @@ use Promptable, RemembersConversations;
 | Setting | Default |
 |---|---|
 | Model | `deepseek-flash` |
-| Timeout | 45s |
+| Timeout | 60s |
 | Max steps | 4 |
-| Max tokens | 600 |
+| Max tokens | 1000 |
 
 `maxSteps` က tool-calling loop ကို ကန့်သတ်ပါတယ်။ ဒါကြောင့် model က tool ကို အကြိမ်အများကြီး ခေါ်ပြီး cost မတက်နိုင်ပါ။
 
@@ -123,13 +123,17 @@ string $locale
 1. **Company facts** — `SettingService` ကနေ company name, phone, email, address။
 2. **Supplier display mode** — `CARD`, `NAME`, `HIDDEN`။ `HIDDEN` ဆိုရင် supplier နာမည် မဖော်ပြရ။
 3. **Current page context** — `SupportPageContext::label()` နှင့် next-step hint။
-4. **Previous turn failure** — ယခင် message ကို quote လုပ်ပြီး “ဒီအကြောင်း ပြန်ဖြေပါ” လို့ ညွှန်ပါတယ်။
-5. **Language rule** — customer ရဲ့ နောက်ဆုံး message ဘာသာစကားအတိုင်း ဖြေရမယ်။
-6. **Tone/emoji rule** — human staff လို ဖြေရမယ်၊ emoji 1–2 ခုပဲ။
-7. **Scope** — products, quotation, order, delivery, COD, account/cart, contact သာ။
-8. **Business facts** — quotation flow, Excel/CSV upload, order status, COD only, delivery fee, currency MMK စသဖြင့်။
-9. **Rules** — catalog first, tool result မရှိဘဲ product မရှိတယ်လို့ မပြောရ၊ action မလုပ်ရ၊ discount/refund/warranty မကတိမပေးရ၊ PII မတောင်းရ။
-10. **Product suggestion policy** — `similar_products` ကို exact match အနေနဲ့ မဖော်ပြရ။
+4. **Customer state** — signed-in customer သို့မဟုတ် guest; quotation/order အတွက် sign-in လိုတာကို ညွှန်။
+5. **Decision procedure** — understand → clarify → tool choice → verify → reply → loop guard။
+6. **Clarify unclear messages** — မရှင်းလင်းရင် ခန့်မှန်းမယူဘဲ `suggestions` chips ၂–၄ ခုနဲ့ ပြန်မေး။
+7. **Guide when unsure** — user မသိရင် situational question တစ်ခုနဲ့ chips ၂–၄ ခု မေးပြီး၊ ဖြေတဲ့အပေါ်မူတည်ပြီး အဆင့် ၃ ဆင့်အထိ လမ်းညွှန်။
+8. **Previous turn failure** — ယခင် message ကို quote လုပ်ပြီး “ဒီအကြောင်း ပြန်ဖြေပါ” လို့ ညွှန်ပါတယ်။
+9. **Language rule** — customer ရဲ့ နောက်ဆုံး message ဘာသာစကားအတိုင်း ဖြေရမယ်။
+10. **Tone/emoji rule** — human staff လို ဖြေရမယ်၊ emoji 1–2 ခုပဲ။
+11. **Scope** — products, quotation, order, delivery, COD, account/cart, contact သာ။
+12. **Business facts** — quotation flow, Excel/CSV upload, order status, COD only, delivery fee, currency MMK စသဖြင့်။
+13. **Rules** — catalog first, tool result မရှိဘဲ product မရှိတယ်လို့ မပြောရ၊ action မလုပ်ရ၊ discount/refund/warranty မကတိမပေးရ၊ PII မတောင်းရ။
+14. **Product suggestion policy** — `similar_products` ကို exact match အနေနဲ့ မဖော်ပြရ။
 
 Prompt-injection ကာကွယ်ဖို့ `quoteForPrompt()` က customer text ကို newline/quote ဖျက်ပြီး 300 စာလုံးအထိ ဖြတ်ပါတယ်။ Page metadata ကလည်း allow-listed key သာ ဖြစ်ပါတယ်။
 
@@ -149,13 +153,15 @@ new GetMyOrder($this->customer),
 
 ### 4.5 Provider Options
 
-DeepSeek က default အနေနဲ့ thinking mode ဖွင့်ထားပြီး နှေးကာ temperature ကို ignore လုပ်ပါတယ်။ ဒါကြောင့်:
+DeepSeek thinking mode ကို `AI_SUPPORT_THINKING` env (config `ai_support.thinking`) နဲ့ ထိန်းပါတယ်။ Default က **enabled** ဖြစ်ပါတယ်:
 
 ```php
-['thinking' => ['type' => 'disabled']]
+['thinking' => ['type' => config('ai_support.thinking') ? 'enabled' : 'disabled']]
 ```
 
-ဆိုပြီး support answer အတွက် non-thinking mode ကို သုံးပါတယ်။
+Thinking mode က နှေးကာ temperature ကို ignore လုပ်ပေမယ့် agent က decision procedure ကို လိုက်နာပြီး tool result နဲ့ ချိတ်ဆက်ဖို့ ကူညီပါတယ်။ လိုအပ်ရင် `.env` မှာ `AI_SUPPORT_THINKING=false` ထားပြီး ပိတ်နိုင်ပါတယ်။
+
+Thinking mode က tool turn တွေမှာ တစ်ခါတလေ content ဗလာ ပြန်တတ်ပါတယ်။ ဒါကြောင့် `SupportChatService` က structured answer ဗလာဖြစ်ရင် thinking မပါဘဲ **တစ်ကြိမ်** ပြန် run ပြီး သိမ်းထားတဲ့ empty assistant turn ကို အဖြေကောင်းနဲ့ အစားထိုးပါတယ်။
 
 ### 4.6 Structured Output Schema
 
@@ -166,6 +172,7 @@ Model က JSON အနေနဲ့ ပြန်ရပါတယ်:
 | `outcome` | `answer`, `answer_with_caveat`, `handoff`, `refuse` |
 | `answer` | ဖြေချက် စာသား (အများဆုံး 900) |
 | `product_ids` | Tool က ပြန်ပေးခဲ့တဲ့ product ids သာ |
+| `suggestions` | မေးခွန်းပြန်မေးတဲ့အခါ ပြမယ့် 2–4 ခုသော chip label (မလိုရင် empty) |
 | `handoff_reason` | `sign_in`, `human`, `policy`, `unknown` |
 
 Product link/URL ကို model မရေးရပါ။ Server က product id တွေကနေ `/products/{id}` ကို ပြန်တည်ဆောက်ပါတယ်။
@@ -271,6 +278,17 @@ Product link/URL ကို model မရေးရပါ။ Server က product id 
 - ကျန်တာ `needs_human`။
 
 `SupportConversationService::record()` က `handoff`/`refuse` ဖြစ်တိုင်း `consecutive_failures` တင်တယ်၊ မဟုတ်ရင် 0 ပြန်ထားတယ်။
+
+### 6.2 Empty Answer Retry
+
+Thinking mode နဲ့ tool ခေါ်တဲ့ turn တွေမှာ model က content ဗလာ ပြန်တတ်တယ်။ `SupportChatService` က:
+
+1. Structured answer ဗလာဖြစ်ရင် `forceNonThinking: true` နဲ့ agent အသစ်တစ်ခု ဖန်တီးတယ်။
+2. Customer ရဲ့ message ကို ထပ်မံ prompt လုပ်တယ် (tool တွေ ပြန် run နိုင်တယ်)။
+3. Retry အောင်မြင်ရင် သိမ်းထားတဲ့ empty assistant turn ကို `ConversationMessage` ကနေ အဖြေကောင်းနဲ့ update လုပ်တယ်။
+4. Retry မအောင်မြင်ရင်တော့ ပုံမှန် handoff fallback ကို ပြန်တယ်။
+
+ဒါကြောင့် thinking mode ဖွင့်ထားရင်တောင် quotation/order tool turn တွေ မလွတ်နိုင်ပါ။
 
 ---
 
@@ -582,9 +600,10 @@ Admin က read-only + audited delete သာ။ AI နဲ့ စကားပြ�
 | Key | Default |
 |---|---|
 | `model` | `deepseek-flash` |
-| `timeout` | 45 |
+| `thinking` | `true` |
+| `timeout` | 60 |
 | `connect_timeout` | 20 |
-| `max_tokens` | 600 |
+| `max_tokens` | 1000 |
 | `max_steps` | 4 |
 | `monthly_budget_usd` | 2.00 |
 | `daily_message_limit` | 30 |
@@ -593,6 +612,7 @@ Admin က read-only + audited delete သာ။ AI နဲ့ စကားပြ�
 | `message_max_length` | 1000 |
 | `product_limit` | 5 |
 | `similar_product_limit` | 3 |
+| `suggestion_limit` | 4 |
 | `tool_result_max_bytes` | 2048 |
 | `answer_max_length` | 900 |
 
@@ -661,8 +681,8 @@ Task document (`tasks/17-ai-support.md`) နှင့် လက်ရှိ code
 
 | အချက် | Doc | Code |
 |---|---|---|
-| Timeout | 30s | 45s |
-| Max tokens | 400 | 600 |
+| Timeout | 30s | 60s |
+| Max tokens | 400 | 1000 |
 | Max steps | 3 | 4 |
 | Provider failure response | 200 + `handoff provider_error` | 503 `provider_unavailable` |
 | Per-conversation cap | 30 messages | မရှိ (daily cap သာ) |

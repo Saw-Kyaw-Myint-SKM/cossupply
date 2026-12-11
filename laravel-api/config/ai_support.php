@@ -18,6 +18,13 @@ return [
     'model' => env('AI_SUPPORT_MODEL', 'deepseek-flash'),
 
     /*
+    | DeepSeek thinking mode. Enabled by default; set AI_SUPPORT_THINKING=false
+    | to turn it off without a code change. Thinking tokens are billed as
+    | output tokens and count toward max_tokens.
+    */
+    'thinking' => (bool) env('AI_SUPPORT_THINKING', true),
+
+    /*
     | Models a super admin may select from the dashboard. Add a price table
     | below before adding a model here.
     */
@@ -26,7 +33,7 @@ return [
         'deepseek-v4-pro',
     ],
 
-    'timeout' => (int) env('AI_SUPPORT_TIMEOUT', 45),
+    'timeout' => (int) env('AI_SUPPORT_TIMEOUT', 60),
 
     /*
     | The AI SDK does not expose per-provider Guzzle options yet, so this
@@ -34,7 +41,7 @@ return [
     */
     'connect_timeout' => (int) env('AI_SUPPORT_CONNECT_TIMEOUT', 20),
 
-    'max_tokens' => (int) env('AI_SUPPORT_MAX_TOKENS', 600),
+    'max_tokens' => (int) env('AI_SUPPORT_MAX_TOKENS', 1000),
 
     'max_steps' => (int) env('AI_SUPPORT_MAX_STEPS', 4),
 
@@ -96,6 +103,12 @@ return [
     | Maximum number of alternatives returned when there is no exact match.
     */
     'similar_product_limit' => 3,
+
+    /*
+    | Maximum number of follow-up suggestions the assistant may return when it
+    | asks the customer a clarifying question. Rendered as chips in the widget.
+    */
+    'suggestion_limit' => 4,
 
     /*
     | Tool results and model answers are capped before they reach the model or

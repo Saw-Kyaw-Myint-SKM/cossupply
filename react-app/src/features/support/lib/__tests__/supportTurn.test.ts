@@ -44,6 +44,7 @@ function response(overrides: Partial<SupportMessageResponse> = {}): SupportMessa
     conversation_id: 'conv-1',
     outcome: 'answer',
     answer: 'Yes, A4 paper is in stock.',
+    suggestions: [],
     products: [],
     handoff: null,
     remaining_messages: 27,

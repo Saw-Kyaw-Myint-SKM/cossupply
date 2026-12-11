@@ -19,6 +19,7 @@ export interface SupportChatMessage {
   role: 'user' | 'assistant';
   content: string;
   products: SupportProduct[];
+  suggestions: string[];
   outcome?: SupportOutcome;
 }
 
@@ -308,7 +309,7 @@ export function createUserSupportMessage(
   content: string,
   id = createSupportMessageId('user'),
 ): SupportChatMessage {
-  return { id, role: 'user', content, products: [] };
+  return { id, role: 'user', content, products: [], suggestions: [] };
 }
 
 export function createAssistantSupportMessage(
@@ -316,6 +317,7 @@ export function createAssistantSupportMessage(
   options: {
     id?: string;
     products?: SupportProduct[];
+    suggestions?: string[];
     outcome?: SupportOutcome;
   } = {},
 ): SupportChatMessage {
@@ -324,6 +326,7 @@ export function createAssistantSupportMessage(
     role: 'assistant',
     content,
     products: options.products ?? [],
+    suggestions: options.suggestions ?? [],
     outcome: options.outcome,
   };
 }
@@ -335,6 +338,7 @@ export function historyToMessages(
     role: 'user' | 'assistant';
     content: string;
     products?: SupportProduct[];
+    suggestions?: string[];
     outcome?: SupportOutcome;
   }>,
 ): SupportChatMessage[] {
@@ -348,6 +352,7 @@ export function historyToMessages(
         role: entry.role,
         content,
         products: entry.products ?? [],
+        suggestions: entry.suggestions ?? [],
         outcome: entry.outcome,
       },
     ];

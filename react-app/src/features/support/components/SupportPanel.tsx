@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { IconType } from 'react-icons';
 import { FiArrowUp, FiCreditCard, FiFileText, FiSearch, FiTruck, FiX } from 'react-icons/fi';
 import { useI18n, type TranslationKey } from '../../../lib/i18n-context';
@@ -171,6 +171,13 @@ export function SupportPanel({ chat, onClose }: SupportPanelProps) {
 
   const limitReached = supportLimitReached(state);
   const showComposer = state.noticeAccepted && canComposeSupportMessage(state);
+  const suggestionTargetId = useMemo(() => {
+    for (let index = state.messages.length - 1; index >= 0; index -= 1) {
+      const message = state.messages[index];
+      if (message.role === 'assistant') return message.id;
+    }
+    return null;
+  }, [state.messages]);
   const handoff = state.handoff;
   const signIn = handoff?.reason === 'guest';
   const capHandoff =
@@ -272,6 +279,11 @@ export function SupportPanel({ chat, onClose }: SupportPanelProps) {
               messages={state.messages}
               typing={state.typing}
               error={state.rateLimited ? null : state.error}
+              onSuggestion={(text) => {
+                void chat.send(text);
+              }}
+              suggestionTargetId={suggestionTargetId}
+              suggestionsDisabled={state.sending || !canComposeSupportMessage(state)}
               onRetry={
                 canRetry
                   ? () => {

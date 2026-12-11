@@ -28,7 +28,8 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => ['Content-Disposition'],
+    // X-Request-ID is read by the SPA to log a copyable support reference.
+    'exposed_headers' => ['Content-Disposition', 'X-Request-ID'],
 
     'max_age' => 0,
 

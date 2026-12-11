@@ -183,6 +183,35 @@ class SupportEndpointsTest extends TestCase
             ->assertJsonPath('data.outcome', 'answer');
     }
 
+    public function test_an_empty_thinking_reply_is_retried_without_thinking(): void
+    {
+        $this->enableSupport();
+        config(['ai_support.thinking' => true]);
+
+        SupportAgent::fake([
+            [
+                'outcome' => 'answer',
+                'answer' => '',
+                'product_ids' => [],
+                'handoff_reason' => null,
+            ],
+            [
+                'outcome' => 'answer',
+                'answer' => 'Your quotation request is NEW. Open My Quotations to follow it.',
+                'product_ids' => [],
+                'handoff_reason' => null,
+            ],
+        ]);
+
+        $token = $this->guestToken();
+
+        $this->withHeader('X-Support-Token', $token)
+            ->postJson('/api/v1/support/messages', ['message' => 'How do I check my quotation?'])
+            ->assertOk()
+            ->assertJsonPath('data.outcome', 'answer')
+            ->assertJsonPath('data.answer', 'Your quotation request is NEW. Open My Quotations to follow it.');
+    }
+
     public function test_a_successful_message_is_sanitised_and_links_real_products(): void
     {
         $this->enableSupport();

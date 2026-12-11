@@ -19,6 +19,17 @@ class SupportMessageContentTest extends TestCase
         $this->assertSame([4, 12], $parsed['product_ids']);
     }
 
+    public function test_it_extracts_and_cleans_suggestions(): void
+    {
+        $parsed = SupportMessageContent::parse(
+            '{"outcome":"answer","answer":"Which kind?","product_ids":[],"suggestions":["  Gel pen  ","Ballpoint pen","",12,"Brand"]}',
+            'assistant',
+        );
+
+        $this->assertSame(['Gel pen', 'Ballpoint pen', 'Brand'], $parsed['suggestions']);
+        $this->assertSame([], SupportMessageContent::parse('Plain answer', 'assistant')['suggestions']);
+    }
+
     public function test_it_keeps_plain_user_and_assistant_text_unchanged(): void
     {
         $this->assertSame(

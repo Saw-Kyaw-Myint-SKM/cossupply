@@ -159,6 +159,7 @@ export async function sendSupportTurn(
       type: 'send/success',
       message: createAssistantSupportMessage(response.answer, {
         products: response.products,
+        suggestions: response.suggestions,
         outcome: response.outcome,
       }),
       rotateHistory: recovered || Boolean(response.session_token),

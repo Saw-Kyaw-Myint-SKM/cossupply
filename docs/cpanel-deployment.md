@@ -374,6 +374,12 @@ SESSION_SAME_SITE=lax
 FILESYSTEM_DISK=local
 QUEUE_CONNECTION=sync
 
+# One file per day instead of one unbounded laravel.log. Every error line
+# carries the request's X-Request-ID so a user report can be traced.
+LOG_CHANNEL=daily
+LOG_DAILY_DAYS=30
+LOG_LEVEL=warning
+
 MAIL_MAILER=smtp
 MAIL_HOST=cosupplymm.com
 MAIL_PORT=465
@@ -743,6 +749,41 @@ php artisan view:cache
 ---
 
 ## 14. Troubleshooting
+
+### Tracing an error a user reports
+
+Every request gets a correlation id (`app/Http/Middleware/AssignRequestId.php`).
+It is returned in the `X-Request-ID` response header and written to the log
+context, so **every error line in `laravel.log` contains the same id**. With
+`APP_DEBUG=false` the browser shows only the generic envelope, so this id is how
+you bridge the two.
+
+1. Ask the user for the reference. The SPA logs it to the browser console as
+   `[api] /... failed with 500 — reference <id>` on any 5xx. The error JSON also
+   carries it as `request_id`; the header is exposed through CORS
+   (`config/cors.php`).
+2. Find the matching log entry on the server:
+
+   ```bash
+   cd /home/zufpszw2/cosupply/laravel-api
+   grep -n '<id>' storage/logs/laravel-$(date +%F).log
+   # or across days
+   grep -rn '<id>' storage/logs/
+   ```
+
+3. The entry has the full stack trace, file:line, and the request context.
+
+If there is no reference, narrow by time (the log uses the server timezone):
+
+```bash
+tail -n 200 storage/logs/laravel-$(date +%F).log
+grep -n 'production.ERROR' storage/logs/laravel-$(date +%F).log | tail
+```
+
+Useful production log settings (see section 5): `LOG_CHANNEL=daily`,
+`LOG_DAILY_DAYS=30`, `LOG_LEVEL=warning`. Never enable `APP_DEBUG=true` on
+production — it exposes SQL, environment values, and stack traces to the
+browser.
 
 ### `MissingAppKeyException` — "No application encryption key has been specified"
 

@@ -11,6 +11,9 @@ interface SupportMessageListProps {
   error: SupportErrorCode | null;
   onRetry?: () => void;
   retrying?: boolean;
+  onSuggestion?: (text: string) => void;
+  suggestionTargetId?: string | null;
+  suggestionsDisabled?: boolean;
 }
 
 const ERROR_KEYS: Record<SupportErrorCode, TranslationKey> = {
@@ -54,12 +57,43 @@ function ProductChips({ message }: { message: SupportChatMessage }) {
   );
 }
 
+function SuggestionChips({
+  suggestions,
+  onSelect,
+  disabled = false,
+}: {
+  suggestions: string[];
+  onSelect?: (text: string) => void;
+  disabled?: boolean;
+}) {
+  if (!onSelect || suggestions.length === 0) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {suggestions.map((suggestion) => (
+        <button
+          key={suggestion}
+          type="button"
+          onClick={() => onSelect(suggestion)}
+          disabled={disabled}
+          className="inline-flex max-w-full items-center rounded-full border border-primary/25 bg-primary-light px-2.5 py-1 text-left text-[11px] font-medium leading-snug text-primary hover:border-primary/50 hover:bg-primary hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-colors"
+        >
+          {suggestion}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function SupportMessageList({
   messages,
   typing,
   error,
   onRetry,
   retrying = false,
+  onSuggestion,
+  suggestionTargetId = null,
+  suggestionsDisabled = false,
 }: SupportMessageListProps) {
   const { t } = useI18n();
   const hasContent = messages.length > 0 || typing || error !== null;
@@ -89,6 +123,11 @@ export function SupportMessageList({
               <div className="rounded-2xl rounded-tl-md border border-[#dbe7f1] bg-white px-3.5 py-2.5 text-[13px] leading-relaxed text-ink shadow-sm">
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
                 <ProductChips message={message} />
+                <SuggestionChips
+                  suggestions={message.suggestions}
+                  onSelect={message.id === suggestionTargetId ? onSuggestion : undefined}
+                  disabled={suggestionsDisabled}
+                />
               </div>
             </div>
           </div>

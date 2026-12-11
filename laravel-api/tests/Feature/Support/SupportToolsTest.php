@@ -17,6 +17,7 @@ use App\Models\Supplier;
 use App\Models\SupportVisitor;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Tools\Request;
 use Tests\TestCase;
 
@@ -226,6 +227,97 @@ class SupportToolsTest extends TestCase
         $this->assertStringContainsString('ORD-2026-000055', $instructions);
         $this->assertStringContainsString("this week's confirmed prices", $instructions);
         $this->assertStringNotContainsString('Display prices and stock status are indicative', $instructions);
+    }
+
+    public function test_agent_instructions_require_suggestions_when_a_question_is_unclear(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('clarity-test-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'my',
+        ]);
+
+        $agent = new SupportAgent($visitor, null, 'my');
+
+        $instructions = (string) $agent->instructions();
+
+        $this->assertStringContainsString('CLARIFY UNCLEAR MESSAGES', $instructions);
+        $this->assertStringContainsString('do not guess', $instructions);
+        $this->assertStringContainsString('2-4 short suggestions', $instructions);
+    }
+
+    public function test_agent_instructions_include_the_decision_procedure(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('procedure-test-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'en',
+        ]);
+
+        $agent = new SupportAgent($visitor, null, 'en');
+
+        $instructions = (string) $agent->instructions();
+
+        $this->assertStringContainsString('DECISION PROCEDURE', $instructions);
+        $this->assertStringContainsString('TOOL CHOICE', $instructions);
+        $this->assertStringContainsString('VERIFY', $instructions);
+    }
+
+    public function test_agent_instructions_include_customer_state_and_unsure_guidance(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('guide-test-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'en',
+        ]);
+
+        $guestInstructions = (string) (new SupportAgent($visitor, null, 'en'))->instructions();
+
+        $this->assertStringContainsString('CUSTOMER STATE', $guestInstructions);
+        $this->assertStringContainsString('guest (not signed in)', $guestInstructions);
+        $this->assertStringContainsString('GUIDE WHEN THE CUSTOMER IS UNSURE', $guestInstructions);
+        $this->assertStringContainsString('situational question', $guestInstructions);
+
+        $customer = Customer::factory()->create();
+        $memberInstructions = (string) (new SupportAgent($visitor, $customer, 'en'))->instructions();
+
+        $this->assertStringContainsString('signed in as a customer', $memberInstructions);
+    }
+
+    public function test_agent_thinking_mode_follows_the_config_toggle(): void
+    {
+        $visitor = SupportVisitor::create([
+            'token_hash' => SupportVisitor::hashToken('thinking-test-token'),
+            'ip_address' => '127.0.0.1',
+            'locale' => 'en',
+        ]);
+
+        $agent = new SupportAgent($visitor, null, 'en');
+
+        config(['ai_support.thinking' => true]);
+
+        $this->assertSame(
+            ['thinking' => ['type' => 'enabled']],
+            $agent->providerOptions(Lab::DeepSeek),
+        );
+
+        config(['ai_support.thinking' => false]);
+
+        $this->assertSame(
+            ['thinking' => ['type' => 'disabled']],
+            $agent->providerOptions(Lab::DeepSeek),
+        );
+
+        config(['ai_support.thinking' => true]);
+
+        $forced = new SupportAgent($visitor, null, 'en', null, null, true);
+
+        $this->assertSame(
+            ['thinking' => ['type' => 'disabled']],
+            $forced->providerOptions(Lab::DeepSeek),
+        );
+
+        $this->assertSame([], $agent->providerOptions(Lab::OpenAI));
     }
 
     public function test_agent_model_reads_the_dashboard_setting(): void

@@ -23,6 +23,11 @@ export interface ApiResponse<T> {
   /** Extra error detail used by the support limits/throttle contract. */
   reason?: string;
   retry_after?: number;
+  /**
+   * Correlation id returned by the API (`X-Request-ID`). Quote it to support
+   * so the matching line in the server log can be found with `grep`.
+   */
+  requestId?: string;
 }
 
 export interface ApiError {
@@ -75,7 +80,22 @@ export async function apiRequest<T>(
     const response = await fetch(url, config);
     const data = await response.json();
 
+    // The API assigns this on every request (see AssignRequestId). Reading it
+    // here makes a production failure traceable from the browser even while
+    // APP_DEBUG is off and the response body hides the details.
+    const requestId =
+      typeof response.headers?.get === 'function' ? response.headers.get('X-Request-ID') : null;
+
     if (!response.ok) {
+      // 5xx means an unhandled server error; log a copyable reference so a
+      // user or tester can report it. Expected 4xx responses stay quiet.
+      if (response.status >= 500) {
+        console.error(
+          `[api] ${endpoint} failed with ${response.status}` +
+            (requestId ? ` — reference ${requestId}` : ''),
+        );
+      }
+
       const retryAfterHeader =
         typeof response.headers?.get === 'function' ? response.headers.get('Retry-After') : null;
       const retryAfter =
@@ -89,6 +109,7 @@ export async function apiRequest<T>(
         message: data.message || 'An error occurred',
         errors: data.errors,
         status: response.status,
+        ...(requestId ? { requestId } : {}),
         // Support chat (and other `{error:"code"}` APIs) expose a stable code
         // alongside the HTTP status. Preserve it without changing how existing
         // pages read `message` and `errors`.
