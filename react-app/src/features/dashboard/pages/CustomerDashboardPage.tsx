@@ -35,28 +35,30 @@ function SummaryTile({
   return (
     <Link
       to={to}
-      className={`group flex items-start gap-2.5 p-3 hover:bg-white/70 focus:outline-none focus-visible:bg-white/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-safe:transition-colors ${className}`}
+      className={`group flex h-full flex-col p-3 hover:bg-white/70 focus:outline-none focus-visible:bg-white/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-safe:transition-colors ${className}`}
     >
-      <span
-        aria-hidden="true"
-        className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg ring-1 ring-inset ${iconClass}`}
-      >
-        {icon}
+      <span className="flex min-w-0 items-start gap-2.5">
+        <span
+          aria-hidden="true"
+          className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg ring-1 ring-inset ${iconClass}`}
+        >
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-medium leading-tight text-slate-500">
+            {label}
+          </span>
+          <span className="mt-0.5 block text-2xl font-bold leading-tight tracking-tight text-ink tabular-nums">
+            {value}
+          </span>
+        </span>
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-medium leading-tight text-slate-500">
-          {label}
-        </span>
-        <span className="mt-0.5 block text-xl font-bold leading-tight tracking-tight text-ink tabular-nums">
-          {value}
-        </span>
-        <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 group-hover:text-primary motion-safe:transition-colors">
-          {hint}
-          <FiArrowRight
-            aria-hidden="true"
-            className="h-2.5 w-2.5 motion-safe:transition-transform group-hover:translate-x-0.5"
-          />
-        </span>
+      <span className="mt-auto inline-flex items-center gap-1 pl-[42px] pt-2 text-[10px] font-semibold text-slate-500 group-hover:text-primary motion-safe:transition-colors">
+        {hint}
+        <FiArrowRight
+          aria-hidden="true"
+          className="h-2.5 w-2.5 motion-safe:transition-transform group-hover:translate-x-0.5"
+        />
       </span>
     </Link>
   );
@@ -149,14 +151,14 @@ export default function CustomerDashboardPage() {
         </div>
       </section>
 
-      {/* Summary: two compact cards per row; the order-list row runs full
-          width underneath so the 2-column rhythm stays intact. */}
+      {/* Summary: 2-up on phones with the order list underneath, 3-up once
+          there is room so no tile stretches across the panel. */}
       <section className="glass-panel overflow-hidden" aria-label={t('account')}>
         <div
           aria-hidden="true"
           className="h-0.5 w-full bg-gradient-to-r from-sky-400 via-amber-300 to-violet-400"
         />
-        <div className="grid grid-cols-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3">
           <SummaryTile
             to="/quotations"
             label={t('quotations')}
@@ -164,7 +166,7 @@ export default function CustomerDashboardPage() {
             hint={t('viewAll')}
             icon={<FiFileText className="h-4 w-4" />}
             iconClass="bg-sky-100 text-sky-700 ring-sky-200/70"
-            className="border-b border-r border-slate-200/60"
+            className="border-b border-r border-slate-200/60 sm:border-b-0"
           />
           <SummaryTile
             to="/orders"
@@ -173,7 +175,7 @@ export default function CustomerDashboardPage() {
             hint={t('viewAll')}
             icon={<FiShoppingBag className="h-4 w-4" />}
             iconClass="bg-amber-100 text-amber-700 ring-amber-200/70"
-            className="border-b border-slate-200/60"
+            className="border-b border-slate-200/60 sm:border-b-0 sm:border-r"
           />
           <SummaryTile
             to="/cart"
@@ -182,7 +184,7 @@ export default function CustomerDashboardPage() {
             hint={t('openList')}
             icon={<FiClipboard className="h-4 w-4" />}
             iconClass="bg-violet-100 text-violet-700 ring-violet-200/70"
-            className="col-span-2"
+            className="col-span-2 sm:col-span-1"
           />
         </div>
       </section>
