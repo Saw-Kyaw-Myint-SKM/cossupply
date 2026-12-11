@@ -46,20 +46,20 @@ export default function LoginPage() {
   };
 
   const footer = (
-    <div className="space-y-4">
-      <p className="text-center text-sm text-muted">
+    <div className="space-y-2 text-center text-[12.5px] text-muted my:text-[12px]">
+      <p>
         {t('authNewHere')}{' '}
         <Link to="/register" className="font-semibold text-primary hover:text-primary-hover">
           {t('authCreateAccount')}
         </Link>
       </p>
 
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-paper/70 px-4 py-3 text-xs">
-        <span className="text-muted">{t('adminQuestion')}</span>
+      <p className="text-[11px] text-subtle my:text-[10.5px]">
+        {t('adminQuestion')}{' '}
         <Link to="/admin/login" className="font-semibold text-ink hover:text-primary">
           {t('loginHere')}
         </Link>
-      </div>
+      </p>
     </div>
   );
 
@@ -76,7 +76,7 @@ export default function LoginPage() {
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField
           id="email"
           label={t('email')}

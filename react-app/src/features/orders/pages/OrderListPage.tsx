@@ -17,13 +17,20 @@ import {
   Alert,
   EmptyState,
   PageHeader,
-  StatusBadge,
   describeCustomerLoadError,
   linkClass,
   primaryButtonClass,
   secondaryButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import {
+  FILTER_CLEAR_CLASS,
+  FILTER_FIELD_CLASS,
+  FILTER_LABEL_CLASS,
+  FilterBar,
+  FilterSheet,
+  FilterTriggerButton,
+} from '../../../components/catalog-ui/FilterSheet';
 import type { PaginationMeta } from '../../../api/query';
 import { useI18n } from '../../../lib/i18n-context';
 import { formatMMK } from '../../../lib/money';
@@ -41,6 +48,7 @@ import {
   ORDER_PROGRESS_STEP_KEYS,
   type OrderProgressTone,
 } from '../lib/orderDisplay';
+import OrderStatusPill from '../components/OrderStatusPill';
 
 const PER_PAGE = 9;
 const SKELETON_COUNT = 6;
@@ -145,6 +153,12 @@ export default function OrderListPage() {
   const [orders, setOrders] = useState<OrderSummary[] | null>(null);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const hasFilters = statusFilter !== '' || dateFrom !== '' || dateTo !== '';
+  const activeFilterCount =
+    (statusFilter ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -179,7 +193,13 @@ export default function OrderListPage() {
     setOrders(null);
     setMeta(null);
 
-    void listOrders({ page: 1, per_page: PER_PAGE, status: statusFilter }).then((response) => {
+    void listOrders({
+      page: 1,
+      per_page: PER_PAGE,
+      status: statusFilter,
+      from: dateFrom || undefined,
+      to: dateTo || undefined,
+    }).then((response) => {
       if (cancelled || generation !== generationRef.current) return;
 
       if (response.success && response.data) {
@@ -195,7 +215,7 @@ export default function OrderListPage() {
     return () => {
       cancelled = true;
     };
-  }, [statusFilter, reloadToken]);
+  }, [statusFilter, dateFrom, dateTo, reloadToken]);
 
   const hasMore = meta !== null && meta.current_page < meta.last_page;
 
@@ -210,29 +230,33 @@ export default function OrderListPage() {
     setIsLoadingMore(true);
     setLoadMoreError(null);
 
-    void listOrders({ page: nextPage, per_page: PER_PAGE, status: statusFilter }).then(
-      (response) => {
-        if (generation !== generationRef.current) return;
+    void listOrders({
+      page: nextPage,
+      per_page: PER_PAGE,
+      status: statusFilter,
+      from: dateFrom || undefined,
+      to: dateTo || undefined,
+    }).then((response) => {
+      if (generation !== generationRef.current) return;
 
-        loadingMoreRef.current = false;
-        setIsLoadingMore(false);
+      loadingMoreRef.current = false;
+      setIsLoadingMore(false);
 
-        if (response.success && response.data) {
-          const nextOrders = response.data.orders;
+      if (response.success && response.data) {
+        const nextOrders = response.data.orders;
 
-          setOrders((current) => {
-            const seen = new Set((current ?? []).map((order) => order.id));
-            return [...(current ?? []), ...nextOrders.filter((order) => !seen.has(order.id))];
-          });
-          setMeta(response.data.meta);
-        } else {
-          setLoadMoreError(
-            describeCustomerLoadError(response, tRef.current('ordersLoadSubject')).message,
-          );
-        }
-      },
-    );
-  }, [isLoading, loadError, meta, statusFilter]);
+        setOrders((current) => {
+          const seen = new Set((current ?? []).map((order) => order.id));
+          return [...(current ?? []), ...nextOrders.filter((order) => !seen.has(order.id))];
+        });
+        setMeta(response.data.meta);
+      } else {
+        setLoadMoreError(
+          describeCustomerLoadError(response, tRef.current('ordersLoadSubject')).message,
+        );
+      }
+    });
+  }, [dateFrom, dateTo, isLoading, loadError, meta, statusFilter]);
 
   // Infinite scroll: request the next page as soon as the sentinel nears the
   // viewport. The visible button in the footer stays as a keyboard and
@@ -258,43 +282,103 @@ export default function OrderListPage() {
     <PageHeader title={t('myOrders')} description={t('ordersDescription')} />
   );
 
-  const filter = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <label
-        htmlFor="order-status-filter"
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink"
-      >
-        <FiFilter aria-hidden="true" className="h-4 w-4 text-primary" />
-        {t('status')}
-      </label>
-      <select
-        id="order-status-filter"
-        value={statusFilter}
-        onChange={(event) => {
-          setStatusFilter(event.target.value);
-        }}
-        className="w-full rounded-full border border-line/60 bg-white/75 py-2 pl-4 pr-9 text-sm font-medium text-ink shadow-sm backdrop-blur transition-colors hover:border-primary/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 sm:w-auto sm:min-w-56"
-      >
-        <option value="">{t('allStatuses')}</option>
-        {ORDER_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {orderStatusLabel(status, t)}
-          </option>
-        ))}
-      </select>
-      {statusFilter ? (
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter('');
+  const clearFilters = () => {
+    setStatusFilter('');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const filterFields = (idPrefix: string) => (
+    <>
+      <div className="flex w-full flex-col gap-0.5 sm:w-auto sm:min-w-[11rem]">
+        <label htmlFor={`${idPrefix}-status`} className={FILTER_LABEL_CLASS}>
+          <span className="inline-flex items-center gap-1.5">
+            <FiFilter aria-hidden="true" className="h-3 w-3" />
+            {t('status')}
+          </span>
+        </label>
+        <select
+          id={`${idPrefix}-status`}
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
           }}
-          className="inline-flex items-center gap-1 rounded-full bg-primary-light px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className={`${FILTER_FIELD_CLASS} pr-8`}
         >
-          <FiX aria-hidden="true" className="h-3.5 w-3.5" />
-          {t('clearFilter')}
-        </button>
-      ) : null}
-    </div>
+          <option value="">{t('allStatuses')}</option>
+          {ORDER_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {orderStatusLabel(status, t)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex w-full flex-col gap-0.5 sm:w-auto">
+        <label htmlFor={`${idPrefix}-from`} className={FILTER_LABEL_CLASS}>
+          {t('dateFrom')}
+        </label>
+        <input
+          id={`${idPrefix}-from`}
+          type="date"
+          value={dateFrom}
+          max={dateTo || undefined}
+          onChange={(event) => {
+            setDateFrom(event.target.value);
+          }}
+          className={FILTER_FIELD_CLASS}
+        />
+      </div>
+
+      <div className="flex w-full flex-col gap-0.5 sm:w-auto">
+        <label htmlFor={`${idPrefix}-to`} className={FILTER_LABEL_CLASS}>
+          {t('dateTo')}
+        </label>
+        <input
+          id={`${idPrefix}-to`}
+          type="date"
+          value={dateTo}
+          min={dateFrom || undefined}
+          onChange={(event) => {
+            setDateTo(event.target.value);
+          }}
+          className={FILTER_FIELD_CLASS}
+        />
+      </div>
+    </>
+  );
+
+  const filter = (
+    <>
+      <FilterBar>
+        <div className="sm:hidden">
+          <FilterTriggerButton
+            activeCount={activeFilterCount}
+            isOpen={isFilterOpen}
+            onClick={() => setIsFilterOpen(true)}
+          />
+        </div>
+
+        <div className="hidden flex-wrap items-end gap-x-2.5 gap-y-2 sm:flex">
+          {filterFields('order')}
+          {hasFilters ? (
+            <button type="button" onClick={clearFilters} className={FILTER_CLEAR_CLASS}>
+              <FiX aria-hidden="true" className="h-3.5 w-3.5" />
+              {t('clearFilters')}
+            </button>
+          ) : null}
+        </div>
+      </FilterBar>
+
+      <FilterSheet
+        open={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        onClear={clearFilters}
+        clearDisabled={!hasFilters}
+      >
+        {filterFields('order-sheet')}
+      </FilterSheet>
+    </>
   );
 
   if (loadError && (loadError.needsLogin || orders === null)) {
@@ -362,8 +446,20 @@ export default function OrderListPage() {
 
       {!showSkeletons && !loadError && rows.length === 0 ? (
         <EmptyState
-          title={statusFilter ? t('noOrdersForStatus') : t('noOrdersYet')}
-          hint={statusFilter ? t('noOrdersForStatusHint') : t('noOrdersYetHint')}
+          title={
+            dateFrom || dateTo
+              ? t('noOrdersForFilters')
+              : statusFilter
+                ? t('noOrdersForStatus')
+                : t('noOrdersYet')
+          }
+          hint={
+            dateFrom || dateTo
+              ? t('noOrdersForFiltersHint')
+              : statusFilter
+                ? t('noOrdersForStatusHint')
+                : t('noOrdersYetHint')
+          }
         />
       ) : null}
 
@@ -401,7 +497,7 @@ export default function OrderListPage() {
                       </div>
 
                       <div className="mt-2.5">
-                        <StatusBadge status={order.order_status} />
+                        <OrderStatusPill status={order.order_status} />
                       </div>
 
                       <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -439,8 +535,8 @@ export default function OrderListPage() {
 
                       <div className="mt-auto pt-4">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge status={order.payment_status} />
-                          <StatusBadge status={order.delivery_status} />
+                          <OrderStatusPill status={order.payment_status} kind="payment" />
+                          <OrderStatusPill status={order.delivery_status} kind="delivery" />
                         </div>
 
                         <div className="mt-3 flex items-end justify-between gap-3 border-t border-line/50 pt-3">
@@ -453,7 +549,7 @@ export default function OrderListPage() {
                               </span>
                             </p>
                           </div>
-                          <span className="inline-flex items-center gap-1 pb-0.5 text-sm font-semibold text-primary">
+                          <span className="inline-flex items-center gap-1 pb-0.5 text-sm font-semibold text-ink motion-safe:transition-colors group-hover:text-primary">
                             {t('viewOrder')}
                             <FiArrowRight
                               aria-hidden="true"

@@ -18,6 +18,25 @@ export type QuotationStatusTone =
   | 'warning'
   | 'danger';
 
+/**
+ * Request statuses in lifecycle order, used by the list filter menu. The
+ * version-only statuses (DRAFT, SENT, …) are deliberately excluded: the
+ * filter matches the request status the card shows.
+ */
+export const QUOTATION_REQUEST_STATUSES = [
+  'NEW',
+  'CONTACTING_SUPPLIER',
+  'SUPPLIER_RESPONSE_PENDING',
+  'PREPARING_QUOTATION',
+  'QUOTATION_SENT',
+  'CUSTOMER_REVIEWING',
+  'CHANGE_REQUESTED',
+  'ACCEPTED',
+  'REJECTED',
+  'EXPIRED',
+  'CANCELLED',
+] as const;
+
 const STATUS_LABELS: Record<string, TranslationKey> = {
   // Quotation request statuses.
   NEW: 'statusNew',
@@ -48,22 +67,58 @@ const STATUS_TONES: Record<string, QuotationStatusTone> = {
   CHANGE_REQUESTED: 'warning',
   ACCEPTED: 'success',
   REJECTED: 'danger',
+  // Expired stays red: a lapsed quote is the one terminal state the customer
+  // must notice. Cancelled is deliberate, so it stays quiet.
   EXPIRED: 'danger',
-  CANCELLED: 'danger',
+  CANCELLED: 'neutral',
   DRAFT: 'neutral',
   SENT: 'info',
   VIEWED: 'progress',
   SUPERSEDED: 'neutral',
 };
 
-/** Tailwind classes for each semantic tone, shared by every quotation badge. */
+/**
+ * Tailwind classes for each semantic tone, shared by every quotation badge.
+ * The tints come from the CoSupply token layer (primary/success/warning/error)
+ * rather than stock Tailwind scales, so quotation pills sit in the same colour
+ * family as the rest of the customer app.
+ */
 export const QUOTATION_STATUS_TONE_CLASSES: Record<QuotationStatusTone, string> = {
-  neutral: 'bg-gray-100 text-gray-700 ring-gray-500/20',
-  info: 'bg-blue-50 text-blue-700 ring-blue-600/20',
-  progress: 'bg-sky-50 text-sky-800 ring-sky-600/20',
-  success: 'bg-green-50 text-green-700 ring-green-600/20',
-  warning: 'bg-amber-50 text-amber-800 ring-amber-600/20',
-  danger: 'bg-red-50 text-red-700 ring-red-600/20',
+  neutral: 'bg-paper text-muted ring-line/40',
+  info: 'bg-primary-light text-primary ring-primary/20',
+  progress: 'bg-primary-light text-primary ring-primary/20',
+  success: 'bg-success-soft text-success ring-success/20',
+  warning: 'bg-warning-soft text-warning ring-warning/20',
+  danger: 'bg-error-soft text-error ring-error/20',
+};
+
+/**
+ * Solid dot per tone for the quiet status marker on list cards. One accent
+ * per card, never a filled pill, so a colourful grid stays readable.
+ */
+export const QUOTATION_STATUS_DOT_CLASSES: Record<QuotationStatusTone, string> = {
+  neutral: 'bg-subtle',
+  info: 'bg-primary',
+  progress: 'bg-primary',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-error',
+};
+
+/**
+ * The 3px left edge on a list card: the only colour a scanning eye needs.
+ * Green = accepted, red = expired/rejected, amber = change requested,
+ * blue = we are preparing it, grey = new or closed. Action-needed cards
+ * override the edge with warm amber so the grid points at the one card that
+ * is waiting on the customer.
+ */
+export const QUOTATION_STATUS_EDGE_CLASSES: Record<QuotationStatusTone, string> = {
+  neutral: 'bg-subtle/70',
+  info: 'bg-primary',
+  progress: 'bg-primary',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-error',
 };
 
 function formatWords(value: string): string {

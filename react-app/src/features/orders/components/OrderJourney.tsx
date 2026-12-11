@@ -9,7 +9,6 @@
  */
 import { Link } from 'react-router-dom';
 import { FiArrowRight, FiCheck } from 'react-icons/fi';
-import { StatusBadge } from '../../../components/catalog-ui/CatalogUi';
 import { useI18n } from '../../../lib/i18n-context';
 import {
   ORDER_PROGRESS_STEP_KEYS,
@@ -17,6 +16,7 @@ import {
   orderProgress,
   type OrderProgressTone,
 } from '../lib/orderDisplay';
+import OrderStatusPill from './OrderStatusPill';
 
 const MICRO_LABEL = 'text-[10.5px] font-semibold uppercase tracking-[0.14em] text-subtle';
 
@@ -88,11 +88,6 @@ export function OrderJourney({
 
   return (
     <section aria-labelledby="order-journey-heading" className="glass-card overflow-hidden">
-      <div
-        aria-hidden="true"
-        className="h-1 w-full bg-gradient-to-r from-primary via-sky-400 to-warm/70"
-      />
-
       <div className="px-5 py-5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0">
@@ -106,7 +101,7 @@ export function OrderJourney({
               >
                 {orderNumber}
               </h1>
-              <StatusBadge status={status} />
+              <OrderStatusPill status={status} />
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
               <span>{placedAt}</span>
@@ -196,11 +191,11 @@ export function OrderJourney({
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line/50 pt-3.5">
           <div className="flex items-center gap-2">
             <span className={MICRO_LABEL}>{t('payment')}</span>
-            <StatusBadge status={paymentStatus} />
+            <OrderStatusPill status={paymentStatus} kind="payment" />
           </div>
           <div className="flex items-center gap-2">
             <span className={MICRO_LABEL}>{t('delivery')}</span>
-            <StatusBadge status={deliveryStatus} />
+            <OrderStatusPill status={deliveryStatus} kind="delivery" />
           </div>
         </div>
 

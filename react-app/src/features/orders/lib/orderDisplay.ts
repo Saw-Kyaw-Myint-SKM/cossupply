@@ -214,3 +214,109 @@ export const OPEN_ORDER_STATUSES = [
 export function isOpenOrderStatus(status: string): boolean {
   return OPEN_ORDER_STATUSES.includes(status);
 }
+
+/**
+ * Quiet tone for the order pills on the customer order pages.
+ *
+ * One accent per card: the order status carries the colour, while payment and
+ * delivery stay neutral unless something actually needs the customer (cash to
+ * prepare, or a failed collection). This keeps a page of orders in one hue
+ * family instead of a rainbow of yellow and purple pills.
+ */
+export type OrderBadgeTone = 'neutral' | 'progress' | 'done' | 'issue' | 'attention';
+
+export const ORDER_BADGE_TONE_CLASSES: Record<OrderBadgeTone, string> = {
+  neutral: 'bg-paper text-muted ring-line/50',
+  progress: 'bg-primary-light text-primary ring-primary/20',
+  done: 'bg-success-soft text-success ring-success/20',
+  issue: 'bg-error-soft text-error ring-error/20',
+  attention: 'bg-warning-soft text-warning ring-warning/20',
+};
+
+const ORDER_STATUS_TONES: Record<string, OrderBadgeTone> = {
+  SUPPLIER_CONFIRMATION_REQUIRED: 'progress',
+  ORDER_CONFIRMED: 'progress',
+  PREPARING: 'progress',
+  READY_TO_SHIP: 'progress',
+  OUT_FOR_DELIVERY: 'progress',
+  DELIVERED: 'done',
+  COMPLETED: 'done',
+  SUPPLIER_UNAVAILABLE: 'issue',
+  DELIVERY_FAILED: 'issue',
+  RETURNED: 'neutral',
+  CANCELLED: 'neutral',
+};
+
+const PAYMENT_STATUS_TONES: Record<string, OrderBadgeTone> = {
+  // Failing to have paid yet is the COD default, not an alert.
+  NOT_PAID: 'neutral',
+  CASH_COLLECTION_PENDING: 'attention',
+  CASH_COLLECTED: 'neutral',
+  PAYMENT_CONFIRMED: 'neutral',
+  CUSTOMER_REFUSED_TO_PAY: 'issue',
+  PAYMENT_FAILED: 'issue',
+};
+
+const DELIVERY_STATUS_TONES: Record<string, OrderBadgeTone> = {
+  NOT_ASSIGNED: 'neutral',
+  PREPARING: 'progress',
+  OUT_FOR_DELIVERY: 'progress',
+  // The order pill already says the order is complete; a second green chip is
+  // redundant colour.
+  DELIVERED: 'neutral',
+  DELIVERY_FAILED: 'issue',
+  RETURNED: 'neutral',
+};
+
+export function orderBadgeTone(status: string): OrderBadgeTone {
+  return ORDER_STATUS_TONES[status] ?? 'neutral';
+}
+
+export function paymentBadgeTone(status: string): OrderBadgeTone {
+  return PAYMENT_STATUS_TONES[status] ?? 'neutral';
+}
+
+export function deliveryBadgeTone(status: string): OrderBadgeTone {
+  return DELIVERY_STATUS_TONES[status] ?? 'neutral';
+}
+
+const PAYMENT_STATUS_LABEL_KEYS: Record<string, TranslationKey> = {
+  NOT_PAID: 'statusNotPaid',
+  CASH_COLLECTION_PENDING: 'statusCashCollectionPending',
+  CASH_COLLECTED: 'statusCashCollected',
+  PAYMENT_CONFIRMED: 'statusPaymentConfirmed',
+  CUSTOMER_REFUSED_TO_PAY: 'statusCustomerRefusedToPay',
+  PAYMENT_FAILED: 'statusPaymentFailed',
+};
+
+const DELIVERY_STATUS_LABEL_KEYS: Record<string, TranslationKey> = {
+  NOT_ASSIGNED: 'statusNotAssigned',
+  PREPARING: 'statusPreparing',
+  OUT_FOR_DELIVERY: 'statusOutForDelivery',
+  DELIVERED: 'statusDelivered',
+  DELIVERY_FAILED: 'statusDeliveryFailed',
+  RETURNED: 'statusReturned',
+};
+
+function badgeStatusLabel(
+  status: string,
+  labels: Record<string, TranslationKey>,
+  t: Translator,
+): string {
+  const key = labels[status];
+  return key ? t(key) : t('statusUnknown', { status: unknownStatusLabel(status) });
+}
+
+export function paymentStatusLabel(
+  status: string,
+  t: Translator = englishTranslator,
+): string {
+  return badgeStatusLabel(status, PAYMENT_STATUS_LABEL_KEYS, t);
+}
+
+export function deliveryStatusLabel(
+  status: string,
+  t: Translator = englishTranslator,
+): string {
+  return badgeStatusLabel(status, DELIVERY_STATUS_LABEL_KEYS, t);
+}

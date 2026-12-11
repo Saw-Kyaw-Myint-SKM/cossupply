@@ -129,6 +129,47 @@ class CustomerOrderTest extends TestCase
             ->assertJsonPath('data.meta.total', 0);
     }
 
+    public function test_order_list_filters_by_created_date_range(): void
+    {
+        [$customer, $token] = $this->authenticate();
+
+        [$older] = $this->orderFor($customer);
+        $older->forceFill(['created_at' => now()->subDays(20)])->save();
+
+        [$recent] = $this->orderFor($customer);
+        $recent->forceFill(['created_at' => now()->subDays(2)])->save();
+
+        $from = now()->subDays(5)->toDateString();
+        $to = now()->toDateString();
+
+        $this->withToken($token)
+            ->getJson("/api/v1/customer/orders?from={$from}&to={$to}")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.orders.0.id', $recent->id);
+
+        // Date and status combine; an impossible pair stays empty.
+        $this->withToken($token)
+            ->getJson("/api/v1/customer/orders?from={$from}&to={$to}&status=PREPARING")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 0);
+    }
+
+    public function test_order_list_rejects_invalid_date_filters(): void
+    {
+        [, $token] = $this->authenticate();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customer/orders?from=2026-05-10&to=2026-05-01')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customer/orders?from=10-05-2026')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('from');
+    }
+
     public function test_customer_can_open_their_own_order_detail(): void
     {
         [$customer, $token] = $this->authenticate();

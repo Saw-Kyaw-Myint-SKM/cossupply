@@ -8,6 +8,75 @@
 @import "tailwindcss";
 
 /*
+ * Locale variant for Burmese copy.
+ *
+ * Padauk's vertical metrics make Burmese glyphs read noticeably larger than
+ * Latin at the same px size. The `my:` variant lets components step the type
+ * scale down for Burmese while the English layout keeps its original rhythm.
+ */
+@custom-variant my (&:where([lang="my"] *));
+
+/*
+ * Auth screens on shorter laptop viewports.
+ *
+ * The story panel sets the card height on desktop. Under roughly 820px of
+ * viewport height it compresses — and finally drops its supporting lines — so
+ * the sign-in card fits without a page scrollbar. Tall screens keep the full
+ * story.
+ */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .auth-aside {
+    padding: 1.75rem 2rem;
+  }
+
+  .auth-aside-badge {
+    margin-top: 1rem;
+  }
+
+  .auth-aside-title {
+    margin-top: 0.5rem;
+  }
+
+  .auth-aside-body {
+    margin-top: 0.5rem;
+  }
+
+  .auth-features {
+    margin-top: 1.25rem;
+  }
+
+  .auth-features > li {
+    column-gap: 0.75rem;
+  }
+
+  .auth-features > li + li {
+    margin-top: 0.75rem;
+  }
+
+  .auth-secure {
+    margin-top: 1rem;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 720px) {
+  .auth-feature-body,
+  .auth-secure {
+    display: none;
+  }
+
+  .auth-shell {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 640px) {
+  .auth-aside {
+    padding: 1.5rem;
+  }
+}
+
+/*
  * The CoSupply token layer — Myanmar-friendly design system.
  *
  * Core palette:

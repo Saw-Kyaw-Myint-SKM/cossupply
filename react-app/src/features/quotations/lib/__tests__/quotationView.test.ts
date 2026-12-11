@@ -115,13 +115,14 @@ describe('quotation status mapping', () => {
     expect(quotationStatusLabel(null, englishT)).toBe('—');
   });
 
-  it('maps semantic tones so accepted is green and rejected/expired are red', () => {
+  it('maps semantic tones so each card family is recognisable at a glance', () => {
     expect(quotationStatusTone('ACCEPTED')).toBe('success');
     expect(quotationStatusTone('SENT')).toBe('info');
     expect(quotationStatusTone('VIEWED')).toBe('progress');
     expect(quotationStatusTone('CHANGE_REQUESTED')).toBe('warning');
     expect(quotationStatusTone('REJECTED')).toBe('danger');
     expect(quotationStatusTone('EXPIRED')).toBe('danger');
+    expect(quotationStatusTone('CANCELLED')).toBe('neutral');
     expect(quotationStatusTone('SUPERSEDED')).toBe('neutral');
     expect(quotationStatusTone('SOMETHING_NEW')).toBe('neutral');
   });

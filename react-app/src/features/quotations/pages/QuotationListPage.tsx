@@ -4,11 +4,14 @@
  * Paginated list of the authenticated customer's quotation requests. Each row
  * links to `/quotations/{id}`. Task 08 adds the current version/status,
  * validity, expiry, and an "Action needed" hint for a sent-but-unreviewed
- * current quotation. Loading / empty / permission-error states stay the same
- * as every other list (Definition of Done).
+ * current quotation. Status and submission-date filters narrow the page
+ * server-side so the pagination meta stays truthful. Loading / empty /
+ * permission-error states stay the same as every other list (Definition of
+ * Done).
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { FiFilter, FiX } from 'react-icons/fi';
 import { listQuotationRequests, type QuotationRequestSummary } from '../api/quotationsApi';
 import QuotationSummaryCard from '../components/QuotationSummaryCard';
 import {
@@ -21,6 +24,15 @@ import {
   primaryButtonClass,
   type LoadErrorState,
 } from '../../../components/catalog-ui/CatalogUi';
+import {
+  FILTER_CLEAR_CLASS,
+  FILTER_FIELD_CLASS,
+  FILTER_LABEL_CLASS,
+  FilterBar,
+  FilterSheet,
+  FilterTriggerButton,
+} from '../../../components/catalog-ui/FilterSheet';
+import { QUOTATION_REQUEST_STATUSES, quotationStatusLabel } from '../lib/quotationView';
 import { useI18n } from '../../../lib/i18n-context';
 import type { PaginationMeta } from '../../../api/query';
 
@@ -36,6 +48,14 @@ export default function QuotationListPage() {
   const [reloadToken, setReloadToken] = useState(0);
   const [page, setPage] = useState(1);
 
+  const [statusFilter, setStatusFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const hasFilters = statusFilter !== '' || dateFrom !== '' || dateTo !== '';
+  const activeFilterCount =
+    (statusFilter ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -43,7 +63,13 @@ export default function QuotationListPage() {
       setIsLoading(true);
       setLoadError(null);
 
-      const response = await listQuotationRequests({ page, per_page: PER_PAGE });
+      const response = await listQuotationRequests({
+        page,
+        per_page: PER_PAGE,
+        status: statusFilter || undefined,
+        from: dateFrom || undefined,
+        to: dateTo || undefined,
+      });
 
       if (cancelled) return;
 
@@ -62,13 +88,118 @@ export default function QuotationListPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, reloadToken, t]);
+  }, [page, reloadToken, t, statusFilter, dateFrom, dateTo]);
+
+  const clearFilters = () => {
+    setStatusFilter('');
+    setDateFrom('');
+    setDateTo('');
+    setPage(1);
+  };
 
   const header = (
     <PageHeader
       title={t('myQuotations')}
       description={t('quotationsDescription')}
     />
+  );
+
+  const filterFields = (idPrefix: string) => (
+    <>
+      <div className="flex w-full flex-col gap-0.5 sm:w-auto sm:min-w-[11rem]">
+        <label htmlFor={`${idPrefix}-status`} className={FILTER_LABEL_CLASS}>
+          <span className="inline-flex items-center gap-1.5">
+            <FiFilter aria-hidden="true" className="h-3 w-3" />
+            {t('status')}
+          </span>
+        </label>
+        <select
+          id={`${idPrefix}-status`}
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
+            setPage(1);
+          }}
+          className={`${FILTER_FIELD_CLASS} pr-8`}
+        >
+          <option value="">{t('allStatuses')}</option>
+          {QUOTATION_REQUEST_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {quotationStatusLabel(status, t)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex w-full flex-col gap-0.5 sm:w-auto">
+        <label htmlFor={`${idPrefix}-from`} className={FILTER_LABEL_CLASS}>
+          {t('dateFrom')}
+        </label>
+        <input
+          id={`${idPrefix}-from`}
+          type="date"
+          value={dateFrom}
+          max={dateTo || undefined}
+          onChange={(event) => {
+            setDateFrom(event.target.value);
+            setPage(1);
+          }}
+          className={FILTER_FIELD_CLASS}
+        />
+      </div>
+
+      <div className="flex w-full flex-col gap-0.5 sm:w-auto">
+        <label htmlFor={`${idPrefix}-to`} className={FILTER_LABEL_CLASS}>
+          {t('dateTo')}
+        </label>
+        <input
+          id={`${idPrefix}-to`}
+          type="date"
+          value={dateTo}
+          min={dateFrom || undefined}
+          onChange={(event) => {
+            setDateTo(event.target.value);
+            setPage(1);
+          }}
+          className={FILTER_FIELD_CLASS}
+        />
+      </div>
+    </>
+  );
+
+  const filters = (
+    <>
+      <FilterBar>
+        {/* Phones keep the toolbar to one button; the fields open as a sheet. */}
+        <div className="sm:hidden">
+          <FilterTriggerButton
+            activeCount={activeFilterCount}
+            isOpen={isFilterOpen}
+            onClick={() => setIsFilterOpen(true)}
+          />
+        </div>
+
+        {/* Tablet and up keep the inline row. */}
+        <div className="hidden flex-wrap items-end gap-x-2.5 gap-y-2 sm:flex">
+          {filterFields('quotation')}
+          {hasFilters ? (
+            <button type="button" onClick={clearFilters} className={FILTER_CLEAR_CLASS}>
+              <FiX aria-hidden="true" className="h-3.5 w-3.5" />
+              {t('clearFilters')}
+            </button>
+          ) : null}
+        </div>
+      </FilterBar>
+
+      <FilterSheet
+        open={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        onClear={clearFilters}
+        clearDisabled={!hasFilters}
+      >
+        {filterFields('quotation-sheet')}
+      </FilterSheet>
+    </>
   );
 
   // Permission problems (expired customer token) get the retry-or-login panel.
@@ -113,15 +244,18 @@ export default function QuotationListPage() {
     return (
       <div className="space-y-6">
         {header}
+        {filters}
         <EmptyState
-          title={t('noQuotationRequests')}
-          hint={t('noQuotationRequestsHint')}
+          title={hasFilters ? t('noQuotationMatches') : t('noQuotationRequests')}
+          hint={hasFilters ? t('noQuotationMatchesHint') : t('noQuotationRequestsHint')}
         />
-        <div className="text-center">
-          <Link to="/cart" className={`${primaryButtonClass} inline-block`}>
-            {t('openOrderList')}
-          </Link>
-        </div>
+        {hasFilters ? null : (
+          <div className="text-center">
+            <Link to="/cart" className={`${primaryButtonClass} inline-block`}>
+              {t('openOrderList')}
+            </Link>
+          </div>
+        )}
       </div>
     );
   }
@@ -129,6 +263,7 @@ export default function QuotationListPage() {
   return (
     <div className="space-y-6">
       {header}
+      {filters}
 
       {isLoading && rows.length > 0 ? (
         <p className="px-1 text-xs text-gray-500" aria-live="polite">

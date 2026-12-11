@@ -41,6 +41,12 @@ class CustomerOrderController extends Controller
     {
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(OrderStatus::values())],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => [
+                'nullable',
+                'date_format:Y-m-d',
+                Rule::when($request->filled('from'), ['after_or_equal:from']),
+            ],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
@@ -55,6 +61,16 @@ class CustomerOrderController extends Controller
 
         if (isset($filters['status'])) {
             $query->where('order_status', $filters['status']);
+        }
+
+        // `from`/`to` are calendar bounds on the day the customer placed the
+        // order, so the list matches the "Placed …" date on each card.
+        if (isset($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
+        }
+
+        if (isset($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
         }
 
         $orders = $query->paginate($filters['per_page'] ?? 15);

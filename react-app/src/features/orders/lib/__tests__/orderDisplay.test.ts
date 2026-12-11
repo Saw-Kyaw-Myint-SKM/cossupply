@@ -6,15 +6,20 @@ import type { Translator } from '../../../../lib/i18n-context';
 import {
   CANCELLABLE_ORDER_STATUSES,
   canCancelOrder,
+  deliveryBadgeTone,
+  deliveryStatusLabel,
   formatOrderDate,
   formatOrderDateTime,
   isOpenOrderStatus,
   ORDER_PROGRESS_STEP_KEYS,
+  orderBadgeTone,
   orderJourneyNextStep,
   orderProgress,
   orderStatusHint,
   orderStatusLabel,
+  paymentBadgeTone,
   paymentMethodLabel,
+  paymentStatusLabel,
 } from '../orderDisplay';
 
 const t: Translator = (key, values) => {
@@ -172,5 +177,48 @@ describe('orderProgress', () => {
       'stageOnTheWay',
       'stageDelivered',
     ]);
+  });
+});
+
+describe('order badge tones', () => {
+  it('colours the order status only by its family', () => {
+    expect(orderBadgeTone('SUPPLIER_CONFIRMATION_REQUIRED')).toBe('progress');
+    expect(orderBadgeTone('PREPARING')).toBe('progress');
+    expect(orderBadgeTone('OUT_FOR_DELIVERY')).toBe('progress');
+    expect(orderBadgeTone('COMPLETED')).toBe('done');
+    expect(orderBadgeTone('SUPPLIER_UNAVAILABLE')).toBe('issue');
+    expect(orderBadgeTone('DELIVERY_FAILED')).toBe('issue');
+    expect(orderBadgeTone('RETURNED')).toBe('neutral');
+    expect(orderBadgeTone('CANCELLED')).toBe('neutral');
+    expect(orderBadgeTone('SOMETHING_NEW')).toBe('neutral');
+  });
+
+  it('keeps unpaid COD orders quiet and flags only real payment problems', () => {
+    expect(paymentBadgeTone('NOT_PAID')).toBe('neutral');
+    expect(paymentBadgeTone('PAYMENT_CONFIRMED')).toBe('neutral');
+    expect(paymentBadgeTone('CASH_COLLECTED')).toBe('neutral');
+    expect(paymentBadgeTone('CASH_COLLECTION_PENDING')).toBe('attention');
+    expect(paymentBadgeTone('CUSTOMER_REFUSED_TO_PAY')).toBe('issue');
+    expect(paymentBadgeTone('PAYMENT_FAILED')).toBe('issue');
+  });
+
+  it('does not repeat the order colour on the delivery chip', () => {
+    expect(deliveryBadgeTone('NOT_ASSIGNED')).toBe('neutral');
+    expect(deliveryBadgeTone('DELIVERED')).toBe('neutral');
+    expect(deliveryBadgeTone('RETURNED')).toBe('neutral');
+    expect(deliveryBadgeTone('OUT_FOR_DELIVERY')).toBe('progress');
+    expect(deliveryBadgeTone('DELIVERY_FAILED')).toBe('issue');
+  });
+
+  it('labels payment and delivery statuses from the shared translation keys', () => {
+    expect(paymentStatusLabel('NOT_PAID', t)).toBe('statusNotPaid');
+    expect(paymentStatusLabel('CASH_COLLECTION_PENDING', t)).toBe(
+      'statusCashCollectionPending',
+    );
+    expect(deliveryStatusLabel('DELIVERED', t)).toBe('statusDelivered');
+    expect(deliveryStatusLabel('NOT_ASSIGNED', t)).toBe('statusNotAssigned');
+    expect(paymentStatusLabel('SOMETHING_NEW', t)).toBe(
+      'statusUnknown:status=Something new',
+    );
   });
 });

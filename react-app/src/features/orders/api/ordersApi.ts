@@ -195,6 +195,9 @@ export interface OrderListParams {
   page?: number;
   per_page?: number;
   status?: OrderStatus | '';
+  /** Inclusive `created_at` calendar bounds (YYYY-MM-DD). */
+  from?: string;
+  to?: string;
 }
 
 export interface OrderListResult {
@@ -210,6 +213,8 @@ export async function listOrders(
     page: params.page,
     per_page: params.per_page,
     status: params.status,
+    from: params.from,
+    to: params.to,
   });
 
   return apiRequest<OrderListResult>(`/customer/orders${query}`);

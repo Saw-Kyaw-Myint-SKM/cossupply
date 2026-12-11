@@ -105,6 +105,12 @@ export function AppLayout() {
   const accountName = userType === 'customer' ? user?.name : admin?.name;
   const accountDetail = userType === 'customer' ? user?.phone : admin?.email;
   const dashboardHref = userType === 'admin' ? '/admin/dashboard' : '/dashboard';
+  // Auth screens are a single focused card; they get a tighter frame so the
+  // card fits the viewport instead of inheriting the storefront's page padding.
+  const isAuthRoute =
+    location.pathname === '/login' ||
+    location.pathname === '/register' ||
+    location.pathname === '/admin/login';
 
   return (
     <div className="aurora-stage flex min-h-screen flex-col text-ink">
@@ -332,7 +338,11 @@ export function AppLayout() {
       ) : null}
 
       {/* Main content */}
-      <main className="w-full flex-1 px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <main
+        className={`w-full flex-1 px-4 sm:px-6 lg:px-10 ${
+          isAuthRoute ? 'pb-6 pt-3 lg:pb-6 lg:pt-4' : 'pb-10 pt-6'
+        }`}
+      >
         <Outlet />
       </main>
     </div>

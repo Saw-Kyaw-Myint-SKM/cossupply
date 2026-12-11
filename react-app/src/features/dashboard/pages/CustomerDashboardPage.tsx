@@ -85,13 +85,13 @@ export default function CustomerDashboardPage() {
       setQuotationError(null);
       setQuotationNeedsLogin(false);
 
-      // The endpoint lists the customer's requests newest first; three is all
+      // The endpoint lists the customer's requests newest first; four is all
       // the dashboard shows, while `meta.total` still drives the counter.
-      const response = await listQuotationRequests({ page: 1, per_page: 3 });
+      const response = await listQuotationRequests({ page: 1, per_page: 4 });
       if (cancelled) return;
 
       if (response.success && response.data) {
-        setLatestQuotations(response.data.quotation_requests.slice(0, 3));
+        setLatestQuotations(response.data.quotation_requests.slice(0, 4));
         setQuotationTotal(response.data.meta.total);
       } else {
         const message = typeof response.errors?.[0] === 'string'
@@ -213,11 +213,11 @@ export default function CustomerDashboardPage() {
 
         <div className="p-3">
           {quotationLoading ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {[0, 1, 2].map((index) => (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((index) => (
                 <div
                   key={index}
-                  className="h-44 animate-pulse rounded-xl border border-slate-200/60 bg-white/60 p-3.5"
+                  className="h-40 animate-pulse rounded-xl border border-slate-200/60 bg-white/60 p-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="h-2.5 w-1/2 rounded bg-slate-200/70" />
@@ -271,7 +271,7 @@ export default function CustomerDashboardPage() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {latestQuotations.map((row) => (
                 <QuotationSummaryCard key={row.id} row={row} />
               ))}

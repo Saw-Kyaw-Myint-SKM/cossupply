@@ -1,35 +1,27 @@
 /**
  * Dashboard card for one customer quotation request (Task 08 list markers).
  *
- * Shows the lifecycle status, the current version's total, its validity and
- * the request age in a single tappable card. Amounts come from the additive
- * `current_quotation` list field, so the card needs no extra request.
+ * Reads like a quotation slip rather than a dashboard widget: the number is a
+ * small mono label, the status is a quiet dot + word, and the amount is the
+ * only element allowed to be loud. A single warm edge marks the one card that
+ * needs the customer, so a page of these never turns into a colour chart.
+ *
+ * Amounts come from the additive `current_quotation` list field, so the card
+ * needs no extra request.
  */
 import { Link } from 'react-router-dom';
-import { FiAlertCircle, FiArrowRight } from 'react-icons/fi';
+import { FiArrowRight } from 'react-icons/fi';
 import { useI18n } from '../../../lib/i18n-context';
 import type { QuotationRequestSummary } from '../api/quotationsApi';
-import QuotationStatusBadge from './QuotationStatusBadge';
 import {
+  QUOTATION_STATUS_DOT_CLASSES,
+  QUOTATION_STATUS_EDGE_CLASSES,
   buildQuotationListMarkers,
   formatQuotationAmount,
   formatQuotationDate,
+  quotationStatusLabel,
   quotationStatusTone,
-  type QuotationStatusTone,
 } from '../lib/quotationView';
-
-/**
- * Top accent per semantic tone. Mirrors QUOTATION_STATUS_TONE_CLASSES so the
- * card edge, badge and "action needed" ring all agree.
- */
-const STATUS_ACCENT_CLASSES: Record<QuotationStatusTone, string> = {
-  neutral: 'bg-slate-400',
-  info: 'bg-blue-500',
-  progress: 'bg-sky-500',
-  success: 'bg-emerald-500',
-  warning: 'bg-amber-500',
-  danger: 'bg-red-500',
-};
 
 export default function QuotationSummaryCard({
   row,
@@ -41,93 +33,114 @@ export default function QuotationSummaryCard({
   const { t, locale } = useI18n();
   const markers = buildQuotationListMarkers(row, locale, t);
   const amount = row.current_quotation?.total_amount;
-  const tone = quotationStatusTone(row.current_status ?? row.status);
+  const tone = quotationStatusTone(row.status);
+  const statusLabel = quotationStatusLabel(row.status, t);
+  // The version status only earns a mention when it differs from the request
+  // status (e.g. "Reviewing" vs the version's "Viewed").
   const secondaryStatus =
-    row.current_status && row.current_status !== row.status ? row.current_status : null;
+    row.current_status && row.current_status !== row.status
+      ? quotationStatusLabel(row.current_status, t)
+      : null;
+  // A closed request no longer has a validity deadline to warn about; the
+  // detail page keeps the audit trail.
+  const showValidity = !['ACCEPTED', 'REJECTED', 'CANCELLED', 'EXPIRED'].includes(row.status);
 
   return (
     <Link
       to={`/quotations/${row.id}`}
-      className={`group relative flex h-full flex-col overflow-hidden rounded-xl border bg-white/85 shadow-sm hover:border-primary/40 hover:bg-white hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 motion-safe:transition-all ${
+      className={`group relative flex h-full flex-col overflow-hidden rounded-xl border bg-plate p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 motion-safe:transition-shadow ${
         markers.actionNeeded
-          ? 'border-amber-300/80 ring-1 ring-amber-200/60'
-          : 'border-slate-200/70'
+          ? 'border-warning/40 hover:shadow-[0_10px_22px_-18px_rgba(212,136,6,0.55)]'
+          : 'border-rule hover:shadow-[0_10px_22px_-18px_rgba(15,23,42,0.45)]'
       } ${className}`}
     >
       <span
         aria-hidden="true"
-        className={`h-1 w-full flex-none ${STATUS_ACCENT_CLASSES[tone]}`}
+        className={`absolute inset-y-0 left-0 w-[3px] ${
+          markers.actionNeeded ? 'bg-warning' : QUOTATION_STATUS_EDGE_CLASSES[tone]
+        }`}
       />
 
-      <div className="flex flex-1 flex-col p-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <span
-            className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-ink"
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+          <p
+            className="min-w-0 truncate font-mono text-[11px] font-semibold tracking-tight text-muted"
             title={row.quotation_number}
           >
             {row.quotation_number}
+          </p>
+
+          <span className="ml-auto flex flex-none items-center gap-1.5 text-[11px] leading-snug">
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 flex-none rounded-full ${
+                markers.actionNeeded ? 'bg-warning' : QUOTATION_STATUS_DOT_CLASSES[tone]
+              }`}
+            />
+            <span className="whitespace-nowrap font-medium text-ink">{statusLabel}</span>
           </span>
-          <QuotationStatusBadge status={row.status} className="flex-none" />
         </div>
 
         {markers.actionNeeded ? (
-          <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
-            <FiAlertCircle aria-hidden="true" className="h-3 w-3" />
+          <p className="mt-1 text-right text-[10px] font-semibold text-warning">
             {t('actionNeeded')}
-          </span>
+          </p>
         ) : null}
 
-        <div className="mt-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {t('total')}
-          </p>
-          {typeof amount === 'number' && Number.isFinite(amount) ? (
-            <p className="mt-0.5 text-lg font-bold leading-tight tracking-tight text-ink tabular-nums">
-              {formatQuotationAmount(amount, t)}{' '}
-              <span className="text-xs font-semibold text-slate-500">{t('mmk')}</span>
-            </p>
-          ) : (
-            <p className="mt-1 text-sm font-medium text-slate-400">
-              {t('quotationPricePending')}
-            </p>
-          )}
-        </div>
-
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {markers.hasCurrentVersion && markers.currentVersionLabel ? (
-            <span className="text-[11px] font-medium text-slate-600">
-              {markers.currentVersionLabel}
-            </span>
+        {/* The total is the last thing above the footer, so it shares a
+         * baseline across a row even when the cards above carry different
+         * amounts of detail. */}
+        <div className="mt-auto pt-4">
+          {markers.currentVersionLabel || showValidity ? (
+            <div className="space-y-0.5 text-[11px] leading-snug">
+              {markers.currentVersionLabel ? (
+                <p className="truncate text-subtle">
+                  {markers.currentVersionLabel}
+                  {secondaryStatus ? (
+                    <>
+                      <span aria-hidden="true" className="px-1 text-line">
+                        ·
+                      </span>
+                      <span className="text-muted">{secondaryStatus}</span>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {showValidity && markers.validityLabel ? (
+                <p className={markers.expired ? 'font-medium text-muted' : 'text-subtle'}>
+                  {markers.validityLabel}
+                </p>
+              ) : null}
+            </div>
           ) : null}
-          {secondaryStatus ? <QuotationStatusBadge status={secondaryStatus} /> : null}
+
+          <div className="mt-1.5 flex min-h-[1.65rem] flex-col justify-end">
+            {typeof amount === 'number' && Number.isFinite(amount) ? (
+              <p className="text-[19px] font-semibold leading-tight tracking-tight text-ink tabular-nums">
+                {formatQuotationAmount(amount, t)}
+                <span className="ml-1 text-[11px] font-medium text-subtle">{t('mmk')}</span>
+              </p>
+            ) : (
+              <p className="text-sm font-medium leading-tight text-subtle">
+                {t('quotationPricePending')}
+              </p>
+            )}
+          </div>
         </div>
+      </div>
 
-        {markers.validityLabel ? (
-          <p
-            className={`mt-1 text-[11px] ${
-              markers.expired ? 'font-semibold text-red-600' : 'text-slate-500'
-            }`}
-          >
-            {markers.validityLabel}
-          </p>
-        ) : null}
-
-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <p className="min-w-0 truncate text-[11px] text-slate-500">
-            {formatQuotationDate(row.created_at, locale, t)}
-            <span aria-hidden="true" className="px-1 text-slate-300">
-              ·
-            </span>
-            {row.item_count} {t(row.item_count === 1 ? 'line' : 'lines')}
-          </p>
-          <span className="inline-flex flex-none items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary group-hover:bg-primary group-hover:text-white motion-safe:transition-colors">
-            {t('view')}
-            <FiArrowRight
-              aria-hidden="true"
-              className="h-3 w-3 motion-safe:transition-transform group-hover:translate-x-0.5"
-            />
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-rule/80 pt-2.5">
+        <p className="min-w-0 truncate text-[11px] text-subtle">
+          {formatQuotationDate(row.created_at, locale, t)}
+          <span aria-hidden="true" className="px-1">
+            ·
           </span>
-        </div>
+          {row.item_count} {t(row.item_count === 1 ? 'line' : 'lines')}
+        </p>
+        <FiArrowRight
+          aria-hidden="true"
+          className="h-3.5 w-3.5 flex-none text-subtle motion-safe:transition-[color,transform] group-hover:text-primary motion-safe:group-hover:translate-x-0.5"
+        />
       </div>
     </Link>
   );

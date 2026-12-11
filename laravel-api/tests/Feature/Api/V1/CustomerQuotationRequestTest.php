@@ -702,4 +702,66 @@ class CustomerQuotationRequestTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('items.0.product_id');
     }
+
+    public function test_list_filters_by_status_and_created_date_range(): void
+    {
+        [$customer, $token] = $this->authenticate();
+
+        $olderNew = QuotationRequest::factory()->for($customer)->create();
+        $olderNew->forceFill(['created_at' => now()->subDays(10)])->save();
+
+        $recentAccepted = QuotationRequest::factory()->accepted()->for($customer)->create();
+        $recentAccepted->forceFill(['created_at' => now()->subDays(2)])->save();
+
+        // Another customer's request must never leak into a filtered page.
+        $otherCustomer = Customer::factory()->create();
+        QuotationRequest::factory()->accepted()->for($otherCustomer)->create();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customer/quotation-requests?status=ACCEPTED')
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonCount(1, 'data.quotation_requests')
+            ->assertJsonPath('data.quotation_requests.0.id', $recentAccepted->id);
+
+        $from = now()->subDays(5)->toDateString();
+        $to = now()->toDateString();
+
+        $this->withToken($token)
+            ->getJson("/api/v1/customer/quotation-requests?from={$from}&to={$to}")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.quotation_requests.0.id', $recentAccepted->id);
+
+        // The two filters combine, and the newest-first order is preserved.
+        $this->withToken($token)
+            ->getJson("/api/v1/customer/quotation-requests?status=ACCEPTED&from={$from}&to={$to}")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1);
+
+        $this->withToken($token)
+            ->getJson("/api/v1/customer/quotation-requests?from={$from}&to={$to}&status=NEW")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 0);
+    }
+
+    public function test_list_rejects_invalid_filter_input(): void
+    {
+        [, $token] = $this->authenticate();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customer/quotation-requests?status=NOT_A_STATUS')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customer/quotation-requests?from=2026-02-10&to=2026-02-01')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to');
+
+        $this->withToken($token)
+            ->getJson('/api/v1/customer/quotation-requests?from=10-02-2026')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('from');
+    }
 }

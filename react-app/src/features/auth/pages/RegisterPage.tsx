@@ -67,7 +67,7 @@ export default function RegisterPage() {
   };
 
   const footer = (
-    <p className="text-center text-sm text-muted">
+    <p className="text-center text-[12.5px] text-muted my:text-[12px]">
       {t('alreadyAccount')}{' '}
       <Link to="/login" className="font-semibold text-primary hover:text-primary-hover">
         {t('loginHere')}
@@ -88,57 +88,62 @@ export default function RegisterPage() {
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <AuthField
-          id="name"
-          label={t('fullName')}
-          value={formData.name}
-          onChange={setField('name')}
-          icon={<FiUser className="h-4 w-4" />}
-          autoComplete="name"
-          autoFocus
-          required
-          error={fieldErrors.name?.[0]}
-        />
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <AuthField
+            id="name"
+            label={t('fullName')}
+            value={formData.name}
+            onChange={setField('name')}
+            icon={<FiUser className="h-4 w-4" />}
+            autoComplete="name"
+            autoFocus
+            required
+            error={fieldErrors.name?.[0]}
+          />
 
-        <AuthField
-          id="phone"
-          label={t('phoneNumber')}
-          type="text"
-          value={formData.phone}
-          onChange={setField('phone')}
-          icon={<FiPhone className="h-4 w-4" />}
-          placeholder="09xxxxxxxxx"
-          autoComplete="tel"
-          inputMode="tel"
-          required
-          error={fieldErrors.phone?.[0]}
-        />
+          <AuthField
+            id="phone"
+            label={t('phoneNumber')}
+            type="text"
+            value={formData.phone}
+            onChange={setField('phone')}
+            icon={<FiPhone className="h-4 w-4" />}
+            placeholder="09xxxxxxxxx"
+            autoComplete="tel"
+            inputMode="tel"
+            required
+            error={fieldErrors.phone?.[0]}
+          />
+        </div>
 
-        <AuthField
-          id="email"
-          label={t('email')}
-          type="email"
-          value={formData.email}
-          onChange={setField('email')}
-          icon={<FiMail className="h-4 w-4" />}
-          autoComplete="email"
-          inputMode="email"
-          required
-          error={fieldErrors.email?.[0]}
-        />
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <AuthField
+            id="email"
+            label={t('email')}
+            type="email"
+            value={formData.email}
+            onChange={setField('email')}
+            icon={<FiMail className="h-4 w-4" />}
+            autoComplete="email"
+            inputMode="email"
+            required
+            error={fieldErrors.email?.[0]}
+          />
 
-        <AuthField
-          id="company_name"
-          label={t('companyNameOptional')}
-          value={formData.company_name}
-          onChange={setField('company_name')}
-          icon={<FiBriefcase className="h-4 w-4" />}
-          autoComplete="organization"
-          error={fieldErrors.company_name?.[0]}
-        />
+          <AuthField
+            id="company_name"
+            label={t('companyNameOptional')}
+            value={formData.company_name}
+            onChange={setField('company_name')}
+            icon={<FiBriefcase className="h-4 w-4" />}
+            placeholder={t('companyNamePlaceholder')}
+            autoComplete="organization"
+            error={fieldErrors.company_name?.[0]}
+          />
+        </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <AuthField
             id="password"
             label={t('password')}

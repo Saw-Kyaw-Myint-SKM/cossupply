@@ -53,6 +53,7 @@ import {
 } from '../lib/orderDisplay';
 import { OrderJourney } from '../components/OrderJourney';
 import { OrderSection } from '../components/OrderSection';
+import OrderStatusPill from '../components/OrderStatusPill';
 
 /** Small uppercase label used above every value inside a card. */
 const MICRO_LABEL = 'text-[10.5px] font-semibold uppercase tracking-[0.14em] text-subtle';
@@ -434,7 +435,7 @@ export default function OrderDetailPage() {
                   <div>
                     <dt className={MICRO_LABEL}>{t('status')}</dt>
                     <dd className="mt-1.5">
-                      <StatusBadge status={delivery.delivery_status} />
+                      <OrderStatusPill status={delivery.delivery_status} kind="delivery" />
                     </dd>
                   </div>
                 </dl>

@@ -147,6 +147,11 @@ export interface QuotationRequestSummary {
 export interface QuotationRequestListParams {
   page?: number;
   per_page?: number;
+  /** Request status, e.g. `ACCEPTED`; omitted for all statuses. */
+  status?: string;
+  /** Inclusive `created_at` calendar bounds (YYYY-MM-DD). */
+  from?: string;
+  to?: string;
 }
 
 export interface QuotationRequestListResult {
@@ -335,6 +340,9 @@ export async function listQuotationRequests(
   const query = toQueryString({
     page: params.page,
     per_page: params.per_page,
+    status: params.status,
+    from: params.from,
+    to: params.to,
   });
 
   return apiRequest<QuotationRequestListResult>(`/customer/quotation-requests${query}`);

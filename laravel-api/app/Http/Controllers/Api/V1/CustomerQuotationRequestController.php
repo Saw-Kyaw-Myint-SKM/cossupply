@@ -16,6 +16,7 @@ use App\Services\Catalog\ProductMatcher;
 use App\Services\Quotation\QuotationRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Customer-facing quotation request API (LogicFlow §5).
@@ -37,21 +38,47 @@ class CustomerQuotationRequestController extends Controller
     /**
      * List the authenticated customer's own quotation requests, newest
      * first.
+     *
+     * Optional filters (`status`, `from`, `to`) narrow the page without
+     * changing the ownership scope or the newest-first order. `from`/`to` are
+     * calendar dates on `created_at`, matching the date the customer submitted
+     * the request.
      */
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'status' => ['nullable', Rule::in(QuotationRequestStatus::values())],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => [
+                'nullable',
+                'date_format:Y-m-d',
+                Rule::when($request->filled('from'), ['after_or_equal:from']),
+            ],
         ]);
 
         /** @var Customer $customer */
         $customer = $request->user();
 
-        $requests = QuotationRequest::query()
+        $query = QuotationRequest::query()
             ->where('customer_id', $customer->id)
             ->withCount('items')
-            ->with('currentQuotation')
+            ->with('currentQuotation');
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (isset($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
+        }
+
+        if (isset($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
+        }
+
+        $requests = $query
             ->orderByDesc('id')
             ->paginate($filters['per_page'] ?? 15);
 
