@@ -40,6 +40,7 @@ class SupportChatService
     public function send(SupportVisitor $visitor, ?Customer $customer, string $message, string $locale, ?array $page = null): array
     {
         $conversation = $this->conversations->openFor($visitor);
+        $this->conversations->pruneEmptyAssistantMessages($conversation);
 
         $blocked = $this->costGuard->blockReason();
 
@@ -151,6 +152,7 @@ class SupportChatService
     public function history(SupportVisitor $visitor): array
     {
         $conversation = $this->conversations->openFor($visitor);
+        $this->conversations->pruneEmptyAssistantMessages($conversation);
 
         if ($conversation === null) {
             return ['messages' => [], 'conversation_id' => null, 'remaining_messages' => $this->remaining()];

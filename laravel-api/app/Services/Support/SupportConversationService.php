@@ -5,6 +5,7 @@ namespace App\Services\Support;
 use App\Models\Customer;
 use App\Models\SupportConversation;
 use App\Models\SupportVisitor;
+use Laravel\Ai\Models\ConversationMessage;
 
 /**
  * Owns the sidecar row that tracks one SDK conversation.
@@ -92,6 +93,41 @@ class SupportConversationService
             'last_outcome' => 'provider_error',
             'last_activity_at' => now(),
         ])->save();
+    }
+
+    /**
+     * Delete assistant turns that have neither content nor tool calls.
+     *
+     * DeepSeek rejects an assistant message unless `content`, `tool_calls` or
+     * `reasoning_content` is present. A failed turn can leave such a row in
+     * the SDK history, and every later turn in that conversation then fails
+     * with HTTP 400. Removing the row lets the next turn start cleanly.
+     */
+    public function pruneEmptyAssistantMessages(?SupportConversation $conversation): int
+    {
+        if ($conversation === null) {
+            return 0;
+        }
+
+        $deleted = 0;
+
+        $conversation->messages()
+            ->where('role', 'assistant')
+            ->get()
+            ->each(function (ConversationMessage $message) use (&$deleted): void {
+                if (trim((string) $message->content) !== '') {
+                    return;
+                }
+
+                if ($message->tool_calls !== []) {
+                    return;
+                }
+
+                $message->delete();
+                $deleted++;
+            });
+
+        return $deleted;
     }
 
     /**
