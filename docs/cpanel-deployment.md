@@ -415,6 +415,21 @@ Rules:
 - With `MAIL_PORT=465` and `MAIL_SCHEME=null`, Laravel selects implicit TLS
   (`smtps`) automatically. Use port `587` with `MAIL_SCHEME=null` for STARTTLS.
 
+### AI support request timeout
+
+The support endpoint calls DeepSeek synchronously, so a turn can take longer
+than PHP's 30-second default when the model uses tool steps or the non-thinking
+retry. In `public_html/api.cosupplymm.com/php.ini` (or `.user.ini`), set:
+
+```ini
+max_execution_time = 120
+```
+
+Keep `AI_SUPPORT_TIMEOUT=60` and `AI_SUPPORT_CONNECT_TIMEOUT=20`. The support
+controller raises PHP's limit for its request, but it cannot override a shorter
+LiteSpeed/proxy timeout. If the host still cuts the request off, lower
+`AI_SUPPORT_TIMEOUT` or set `AI_SUPPORT_THINKING=false` so the reply fits.
+
 ---
 
 ## 6. Generate `APP_KEY`
@@ -910,6 +925,7 @@ tar -czf "backups/storage-$(date +%F_%H%M).tar.gz" storage/app
 - [ ] `~/cosupply/deploy-laravel.sh` reviewed (sync + composer + migrate + cache)
 - [ ] Laravel project installed outside `public_html`
 - [ ] `public_html/api.cosupplymm.com` has the custom `index.php`, `.htaccess`, `php.ini`, `.user.ini`
+- [ ] API `max_execution_time=120` for the synchronous AI support request
 - [ ] Served `storage` symlink points at `laravel-api/storage/app/public`
 - [ ] `.env` created: `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` set
 - [ ] `APP_URL=https://api.cosupplymm.com`, `FRONTEND_URL=https://cosupplymm.com`

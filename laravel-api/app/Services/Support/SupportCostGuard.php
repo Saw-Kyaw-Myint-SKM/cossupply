@@ -6,6 +6,7 @@ use App\Models\SupportUsageDaily;
 use App\Services\Setting\SettingService;
 use Carbon\CarbonInterface;
 use Laravel\Ai\Responses\Data\TextUsage;
+use Throwable;
 
 /**
  * Enforces the AI support feature switch and cost/usage caps.
@@ -42,8 +43,21 @@ class SupportCostGuard
 
     /**
      * Record one completed model call and its token usage.
+     *
+     * Usage tracking is telemetry, not part of the answer. A schema mismatch
+     * or a transient write failure must not turn a successful AI reply into a
+     * 500 for the customer, so the failure is reported and the reply stands.
      */
     public function record(TextUsage $usage, ?CarbonInterface $at = null, ?string $model = null): void
+    {
+        try {
+            $this->storeUsage($usage, $at, $model);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function storeUsage(TextUsage $usage, ?CarbonInterface $at = null, ?string $model = null): void
     {
         $at ??= now();
         $row = SupportUsageDaily::forDate($at->copy()->utc()->toDateString());

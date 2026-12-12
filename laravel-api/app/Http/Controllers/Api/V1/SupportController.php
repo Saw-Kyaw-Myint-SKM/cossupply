@@ -74,6 +74,11 @@ class SupportController extends Controller
      */
     public function messages(SendSupportMessageRequest $request): JsonResponse
     {
+        // A support turn can call the model more than once (tool steps plus
+        // the non-thinking retry), so it can legitimately outlive PHP's
+        // 30-second default. Give it room past the provider timeout.
+        @set_time_limit(max(120, (int) config('ai_support.timeout', 60) + 60));
+
         $token = (string) $request->header('X-Support-Token', '');
 
         if ($token === '') {
